@@ -1,0 +1,28 @@
+# ── Dependencies ──────────────────────────────────────────────────────────────
+node_modules/
+**/node_modules/
+
+# ── Environment files (never commit real secrets) ─────────────────────────────
+.env
+.env.local
+.env.production
+**/.env
+**/.env.local
+**/.env.production
+
+# ── Build outputs ─────────────────────────────────────────────────────────────
+client/dist/
+client/build/
+
+# ── Vercel ────────────────────────────────────────────────────────────────────
+.vercel/
+
+# ── OS / editor noise ─────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+.idea/
+.vscode/settings.json
+nul.css
+plan/

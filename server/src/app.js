@@ -1,0 +1,63 @@
+'use strict';
+/**
+ * app.js — Express application factory.
+ *
+ * Why: exporting the app (not calling listen() here) lets us reuse the same
+ * object in both the local dev server (src/server.js) and the Vercel
+ * serverless entry (api/index.js).
+ */
+
+// Load and validate env vars before anything else.
+// This will throw at startup if a required variable is missing.
+const { CLIENT_URL } = require('./config/env');
+
+const express      = require('express');
+const cors         = require('cors');
+const cookieParser = require('cookie-parser');
+const helmet       = require('helmet');
+
+const { requestLogger } = require('./middleware/requestLogger');
+const { errorHandler }  = require('./middleware/errorHandler');
+const healthRouter      = require('./routes/health');
+
+const app = express();
+
+// ── Security headers ──────────────────────────────────────────────────────────
+app.use(helmet());
+
+// ── CORS ──────────────────────────────────────────────────────────────────────
+// Why: credentials:true is required so the browser sends the httpOnly JWT
+// cookie.  origin must be explicit (not '*') when credentials are enabled.
+app.use(cors({
+  origin:      CLIENT_URL,
+  credentials: true,
+}));
+
+// ── Body parsing ──────────────────────────────────────────────────────────────
+app.use(cookieParser());
+// Allow larger JSON payloads so image uploads sent as data URLs succeed.
+app.use(express.json({ limit: '12mb' }));
+
+// ── Request logger ────────────────────────────────────────────────────────────
+app.use(requestLogger);
+
+// ── Routes ────────────────────────────────────────────────────────────────────
+app.use('/api/health',          healthRouter);
+app.use('/api/auth',            require('./routes/auth'));
+app.use('/api/admin',           require('./routes/admin'));
+app.use('/api/listings',        require('./routes/listings'));
+app.use('/api/bookings',        require('./routes/bookings'));
+app.use('/api/inventory',       require('./routes/inventory'));
+app.use('/api/seasonal-events', require('./routes/seasonalEvents'));
+app.use('/api/couriers',        require('./routes/couriers'));
+app.use('/api/geo',             require('./routes/geo'));
+
+// ── 404 for unknown /api paths ────────────────────────────────────────────────
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, message: 'Route not found' });
+});
+
+// ── Central error handler (must be last middleware) ───────────────────────────
+app.use(errorHandler);
+
+module.exports = app;
