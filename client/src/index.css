@@ -1,0 +1,60 @@
+/* Tailwind directives — must come before any @layer rules */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Base layer: apply design-token defaults to HTML elements ───────────────── */
+@layer base {
+  /* Page background and default text colour from the Solarized token set */
+  body {
+    @apply bg-bg text-body font-sans;
+  }
+
+  /* Headings use the dark Solarized value, not the body mid-tone */
+  h1, h2, h3, h4, h5, h6 {
+    @apply text-heading;
+  }
+
+  /* Focus rings use the primary sage colour for keyboard accessibility */
+  :focus-visible {
+    @apply outline-none ring-2 ring-primary ring-offset-2 ring-offset-bg;
+  }
+}
+
+/* ── Component layer: reusable class combos used across many files ───────────── */
+@layer components {
+  /* Standard listing card shell — teams apply this to their card wrappers */
+  .card {
+    @apply bg-white rounded-card border border-surface-alt shadow-card;
+  }
+
+  /* Primary call-to-action button */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2
+           bg-primary hover:bg-primary-hover
+           text-white font-sans font-medium text-sm
+           px-4 py-2 rounded-md
+           transition-colors duration-150
+           focus-visible:ring-2 focus-visible:ring-primary;
+  }
+
+  /* Ghost / outline variant */
+  .btn-outline {
+    @apply inline-flex items-center justify-center gap-2
+           border border-primary text-primary hover:bg-sage-tint
+           font-sans font-medium text-sm
+           px-4 py-2 rounded-md
+           transition-colors duration-150;
+  }
+
+  /* Bangla text wrapper — switches to Noto Sans Bengali */
+  .text-bangla {
+    @apply font-bangla;
+  }
+}
+
+/* Keep Leaflet panes inside a lower stacking context than sticky nav (z-40) and modals (z-50) */
+.leaflet-container {
+  z-index: 0;
+  font-family: Inter, system-ui, sans-serif;
+}
