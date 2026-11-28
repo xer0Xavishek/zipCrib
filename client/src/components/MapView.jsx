@@ -1,0 +1,123 @@
+import { useEffect } from 'react';
+import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { DHAKA_CENTER, MAP_TILE_URL, OSM_ATTRIBUTION } from '../utils/leafletSetup';
+import PricePin from './PricePin';
+
+/**
+ * Syncs Leaflet map center/zoom when parent props change after initial mount.
+ */
+function MapViewController({ center, zoom, onMapClick, onBoundsChange }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (Array.isArray(center) && center.length === 2) {
+      map.setView(center, zoom ?? map.getZoom(), { animate: true });
+    }
+  }, [center, zoom, map]);
+
+  useMapEvents({
+    click(e) {
+      if (onMapClick) {
+        onMapClick({ lat: e.latlng.lat, lng: e.latlng.lng });
+      }
+    },
+    moveend() {
+      if (onBoundsChange) {
+        const b = map.getBounds();
+        const c = map.getCenter();
+        onBoundsChange({
+          center: { lat: c.lat, lng: c.lng },
+          zoom: map.getZoom(),
+          bounds: {
+            north: b.getNorth(),
+            south: b.getSouth(),
+            east: b.getEast(),
+            west: b.getWest(),
+          },
+        });
+      }
+    },
+  });
+
+  return null;
+}
+
+/**
+ * MapView — reusable OpenStreetMap + Leaflet map centered on Dhaka by default.
+ *
+ * Always displays required OpenStreetMap attribution and reads the tile URL
+ * template from `VITE_MAP_TILE_URL`.
+ *
+ * @param {object} props
+ * @param {[number, number]} [props.center=[23.8103, 90.4125]] - [lat, lng].
+ * @param {number} [props.zoom=12] - Initial zoom level.
+ * @param {Array<object>} [props.markers=[]] - Optional markers ({ id, lat, lng, price?, title?, area?, active?, availableNow?, popupContent? }).
+ * @param {(marker: object) => void} [props.onMarkerClick] - Marker click callback.
+ * @param {(coords: { lat: number, lng: number }) => void} [props.onMapClick] - Background click callback.
+ * @param {(view: object) => void} [props.onBoundsChange] - Fired after pan/zoom ends.
+ * @param {string} [props.className='h-80'] - Height / sizing Tailwind classes.
+ * @param {React.ReactNode} [props.children] - Optional additional react-leaflet layers.
+ */
+export default function MapView({
+  center = DHAKA_CENTER,
+  zoom = 12,
+  markers = [],
+  onMarkerClick,
+  onMapClick,
+  onBoundsChange,
+  className = 'h-80',
+  children,
+}) {
+  return (
+    <div
+      className={`w-full overflow-hidden rounded-card border border-surface-alt bg-surface-alt/40 ${className}`}
+    >
+      <MapContainer
+        center={center}
+        zoom={zoom}
+        scrollWheelZoom
+        className="h-full w-full"
+      >
+        <TileLayer url={MAP_TILE_URL} attribution={OSM_ATTRIBUTION} />
+        <MapViewController
+          center={center}
+          zoom={zoom}
+          onMapClick={onMapClick}
+          onBoundsChange={onBoundsChange}
+        />
+
+        {markers.map((m) => {
+          const pos = [m.lat, m.lng];
+          if (m.price !== undefined && m.price !== null) {
+            return (
+              <PricePin
+                key={m.id || `${m.lat}-${m.lng}`}
+                position={pos}
+                price={m.price}
+                active={Boolean(m.active)}
+                availableNow={Boolean(m.availableNow)}
+                onClick={onMarkerClick ? () => onMarkerClick(m) : undefined}
+              >
+                {m.popupContent || (m.title ? <span className="text-xs font-medium">{m.title}</span> : null)}
+              </PricePin>
+            );
+          }
+
+          return (
+            <Marker
+              key={m.id || `${m.lat}-${m.lng}`}
+              position={pos}
+              eventHandlers={onMarkerClick ? { click: () => onMarkerClick(m) } : undefined}
+            >
+              {(m.popupContent || m.title) && (
+                <Popup>{m.popupContent || m.title}</Popup>
+              )}
+            </Marker>
+          );
+        })}
+
+        {children}
+      </MapContainer>
+    </div>
+  );
+}
