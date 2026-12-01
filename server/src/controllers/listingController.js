@@ -8,6 +8,34 @@ const { uploadImage, deleteImage } = require('../services/cloudinary');
 const MANDATORY_PROHIBITED = ['Flammables', 'Perishables', 'Illegal items'];
 const MAX_PHOTOS = 8;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
+const ALLOWED_RISK_TYPES = new Set(['dampness', 'waterlogging', 'ventilation', 'security', 'other']);
+const ALLOWED_RISK_SEVERITY = new Set(['low', 'medium', 'high']);
+
+function sanitizeRiskFlags(rawFlags = []) {
+  if (!Array.isArray(rawFlags)) return [];
+  return rawFlags
+    .map((item) => {
+      if (typeof item === 'string') {
+        const note = item.trim();
+        return note ? { type: 'other', severity: 'low', note } : null;
+      }
+      if (!item || typeof item !== 'object') return null;
+      const note = String(item.note || '').trim().slice(0, 200);
+      if (!note) return null;
+      return {
+        type: ALLOWED_RISK_TYPES.has(String(item.type).toLowerCase())
+          ? String(item.type).toLowerCase()
+          : 'other',
+        severity: ALLOWED_RISK_SEVERITY.has(String(item.severity).toLowerCase())
+          ? String(item.severity).toLowerCase()
+          : 'low',
+        note,
+        acknowledgedByOwner: Boolean(item.acknowledgedByOwner ?? true),
+      };
+    })
+    .filter(Boolean)
+    .slice(0, 12);
+}
 
 /**
  * Ensures mandatory prohibited goods are always present and cannot be removed.
@@ -177,6 +205,8 @@ async function createListing(req, res) {
     minDurationDays = 30,
     returnsFriendly = false,
     landlordConsent = false,
+    riskFlags = [],
+    aiAnalyzedAt,
     status = 'draft',
   } = req.body;
 
@@ -239,6 +269,8 @@ async function createListing(req, res) {
     minDurationDays: Math.max(1, Number(minDurationDays) || 30),
     returnsFriendly: Boolean(returnsFriendly),
     landlordConsent: Boolean(landlordConsent),
+    riskFlags: sanitizeRiskFlags(riskFlags),
+    ...(aiAnalyzedAt ? { aiAnalyzedAt: new Date(aiAnalyzedAt) } : {}),
     status: targetStatus,
   });
 
@@ -291,6 +323,8 @@ async function updateListing(req, res) {
     minDurationDays,
     returnsFriendly,
     landlordConsent,
+    riskFlags,
+    aiAnalyzedAt,
     status,
   } = req.body;
 
@@ -371,6 +405,10 @@ async function updateListing(req, res) {
     listing.minDurationDays = Math.max(1, Number(minDurationDays) || 30);
   }
   if (returnsFriendly !== undefined) listing.returnsFriendly = Boolean(returnsFriendly);
+  if (riskFlags !== undefined) listing.riskFlags = sanitizeRiskFlags(riskFlags);
+  if (aiAnalyzedAt !== undefined && aiAnalyzedAt) {
+    listing.aiAnalyzedAt = new Date(aiAnalyzedAt);
+  }
   listing.landlordConsent = nextConsent;
   listing.status = nextStatus;
 
