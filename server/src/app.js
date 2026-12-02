@@ -18,6 +18,8 @@ const helmet       = require('helmet');
 
 const { requestLogger } = require('./middleware/requestLogger');
 const { errorHandler }  = require('./middleware/errorHandler');
+const asyncHandler      = require('./utils/asyncHandler');
+const paymentController = require('./controllers/paymentController');
 const healthRouter      = require('./routes/health');
 
 const app = express();
@@ -32,6 +34,13 @@ app.use(cors({
   origin:      CLIENT_URL,
   credentials: true,
 }));
+
+// ── Stripe webhook (MUST precede express.json so Stripe signature sees raw body) ──
+app.post(
+  '/api/payments/webhook',
+  express.raw({ type: 'application/json' }),
+  asyncHandler(paymentController.handleStripeWebhook)
+);
 
 // ── Body parsing ──────────────────────────────────────────────────────────────
 app.use(cookieParser());
@@ -48,6 +57,9 @@ app.use('/api/admin',           require('./routes/admin'));
 app.use('/api/listings',        require('./routes/listings'));
 app.use('/api/bookings',        require('./routes/bookings'));
 app.use('/api/inventory',       require('./routes/inventory'));
+app.use('/api/ai',              require('./routes/ai'));
+app.use('/api/payments',        require('./routes/payments'));
+app.use('/api/reviews',         require('./routes/reviews'));
 app.use('/api/seasonal-events', require('./routes/seasonalEvents'));
 app.use('/api/couriers',        require('./routes/couriers'));
 app.use('/api/geo',             require('./routes/geo'));
