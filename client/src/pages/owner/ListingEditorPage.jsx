@@ -18,6 +18,7 @@ import {
   updateListingApi,
   uploadListingPhotoApi,
 } from '../../api/listings';
+import { analyzeListingPhotosApi } from '../../api/ai';
 import { DHAKA_CENTER } from '../../utils/leafletSetup';
 import DashboardLayout from '../../layouts/DashboardLayout';
 
@@ -78,6 +79,12 @@ export default function ListingEditorPage() {
   // Photos: mix of already uploaded { url, publicId } and new { file, url, name }
   const [photos, setPhotos] = useState([]);
 
+  // Feature 2.1 — AI Listing Assistant state
+  const [analyzing, setAnalyzing] = useState(false);
+  const [aiSuggestion, setAiSuggestion] = useState(null);
+  const [riskFlags, setRiskFlags] = useState([]);
+  const [aiAnalyzedAt, setAiAnalyzedAt] = useState(null);
+
   useEffect(() => {
     if (!isEdit) return;
     let active = true;
@@ -109,6 +116,21 @@ export default function ListingEditorPage() {
         setAccessHours(l.accessHours || '');
         setReturnsFriendly(Boolean(l.returnsFriendly));
         setLandlordConsent(Boolean(l.landlordConsent));
+        setRiskFlags(
+          Array.isArray(l.riskFlags)
+            ? l.riskFlags.map((r) =>
+                typeof r === 'string'
+                  ? { type: 'other', severity: 'low', note: r, acknowledgedByOwner: true }
+                  : {
+                      type: r.type || 'other',
+                      severity: r.severity || 'low',
+                      note: r.note || '',
+                      acknowledgedByOwner: r.acknowledgedByOwner ?? true,
+                    }
+              )
+            : []
+        );
+        if (l.aiAnalyzedAt) setAiAnalyzedAt(l.aiAnalyzedAt);
         setPhotos(
           (l.photos || []).map((p, idx) => ({
             url: p.url,
@@ -128,7 +150,8 @@ export default function ListingEditorPage() {
     return () => {
       active = false;
     };
-  }, [id, isEdit, navigate, toast]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, isEdit, navigate]);
 
   const addAllowedTag = (tag) => {
     const cleaned = tag.trim();
@@ -221,6 +244,8 @@ export default function ListingEditorPage() {
         accessHours,
         returnsFriendly,
         landlordConsent,
+        riskFlags,
+        ...(aiAnalyzedAt ? { aiAnalyzedAt } : {}),
         photos: uploadedPhotos,
         status: targetStatus,
       };
@@ -349,9 +374,61 @@ export default function ListingEditorPage() {
           />
         </Card>
 
-        {/* 3. Photos */}
-        <Card className="space-y-3">
-          <h2 className="font-display text-xl text-heading">3. Space Photos</h2>
+        {/* 3. Photos & AI Listing Assistant (Feature 2.1 — Avishek) */}
+        <Card className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl text-heading">3. Space Photos &amp; AI Draft</h2>
+              <p className="text-xs text-body">
+                Upload photos first, then press Analyze so Gemini drafts English &amp; বাংলা copy,
+                estimates area, recommends goods, and flags visible damp/ventilation/security risks.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={analyzing}
+              disabled={photos.length === 0 || analyzing}
+              onClick={async () => {
+                if (photos.length === 0) {
+                  toast.error('Upload at least 1 photo first.');
+                  return;
+                }
+                setAnalyzing(true);
+                try {
+                  const photoInputs = [];
+                  for (const item of photos.slice(0, 4)) {
+                    if (item.file) {
+                      const dataUrl = await readFileAsDataUrl(item.file);
+                      photoInputs.push({ dataUrl });
+                    } else if (item.url) {
+                      photoInputs.push({ url: item.url });
+                    }
+                  }
+                  const res = await analyzeListingPhotosApi({
+                    photos: photoInputs,
+                    title,
+                    area,
+                    pricingUnit,
+                  });
+                  const analysis = res.data?.analysis;
+                  if (analysis) {
+                    setAiSuggestion(analysis);
+                    setAiAnalyzedAt(new Date().toISOString());
+                    toast.success('AI draft ready — review and apply or edit below.');
+                  }
+                } catch (err) {
+                  toast.error(err.response?.data?.message || err.message || 'AI analysis failed');
+                } finally {
+                  setAnalyzing(false);
+                }
+              }}
+            >
+              {analyzing ? 'Analyzing photos...' : 'Analyze with AI'}
+            </Button>
+          </div>
+
           <ImageUploader
             value={photos}
             onChange={setPhotos}
@@ -363,6 +440,152 @@ export default function ListingEditorPage() {
             <p className="text-xs text-error" role="alert">
               {fieldErrors.photos}
             </p>
+          )}
+
+          {aiSuggestion && (
+            <div className="rounded-card border border-sage-fill bg-sage-tint/30 p-4 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <Badge variant="sage">Gemini Vision Draft</Badge>
+                  <p className="text-xs text-body mt-1">
+                    Review and adjust any suggestion before applying to your listing form.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    if (aiSuggestion.descriptionEn) setDescriptionEn(aiSuggestion.descriptionEn);
+                    if (aiSuggestion.descriptionBn) setDescriptionBn(aiSuggestion.descriptionBn);
+                    if (aiSuggestion.estimatedAreaSqFt) {
+                      setTotalArea(String(aiSuggestion.estimatedAreaSqFt));
+                      setAvailableArea(String(aiSuggestion.estimatedAreaSqFt));
+                    }
+                    if (Array.isArray(aiSuggestion.recommendedGoods)) {
+                      setAllowedGoods((prev) => {
+                        const merged = [...prev];
+                        for (const g of aiSuggestion.recommendedGoods) {
+                          if (!merged.some((m) => m.toLowerCase() === g.toLowerCase())) {
+                            merged.push(g);
+                          }
+                        }
+                        return merged;
+                      });
+                    }
+                    if (Array.isArray(aiSuggestion.risks)) {
+                      setRiskFlags(
+                        aiSuggestion.risks.map((r) => ({
+                          ...r,
+                          acknowledgedByOwner: true,
+                        }))
+                      );
+                    }
+                    toast.success('AI suggestions applied — verify all fields before saving.');
+                  }}
+                >
+                  Apply AI Suggestions to Form
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="rounded-lg border border-surface-alt bg-white p-3 space-y-1">
+                  <p className="font-semibold text-heading">Draft English Description</p>
+                  <p className="text-body">{aiSuggestion.descriptionEn}</p>
+                </div>
+                <div className="rounded-lg border border-surface-alt bg-white p-3 space-y-1">
+                  <p className="font-semibold text-heading">Draft বাংলা Description</p>
+                  <p className="text-heading font-bangla">{aiSuggestion.descriptionBn}</p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <span className="font-medium text-heading">
+                  Estimated Usable Area: <strong>{aiSuggestion.estimatedAreaSqFt} sq ft</strong>
+                </span>
+                <span className="text-body">|</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-medium text-heading">Recommended goods:</span>
+                  {(aiSuggestion.recommendedGoods || []).map((g) => (
+                    <Badge key={g} variant="sage">
+                      {g}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+
+              {Array.isArray(aiSuggestion.risks) && aiSuggestion.risks.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-heading">Detected Space Risks</p>
+                  <div className="space-y-1.5">
+                    {aiSuggestion.risks.map((r, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-surface-alt bg-white px-3 py-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant={
+                              r.severity === 'high'
+                                ? 'error'
+                                : r.severity === 'medium'
+                                ? 'highlight'
+                                : 'sage'
+                            }
+                            className="capitalize"
+                          >
+                            {r.type} · {r.severity}
+                          </Badge>
+                          <span className="text-body">{r.note}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {riskFlags.length > 0 && (
+            <div className="border-t border-surface-alt pt-3 space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-body">
+                Active Space Risk Disclosures (editable before publishing)
+              </p>
+              <div className="space-y-2">
+                {riskFlags.map((flag, idx) => (
+                  <div key={idx} className="flex flex-wrap items-center gap-2 rounded-lg border border-surface-alt bg-bg px-3 py-2">
+                    <Badge
+                      variant={
+                        flag.severity === 'high'
+                          ? 'error'
+                          : flag.severity === 'medium'
+                          ? 'highlight'
+                          : 'sage'
+                      }
+                      className="capitalize shrink-0"
+                    >
+                      {flag.type} · {flag.severity}
+                    </Badge>
+                    <input
+                      type="text"
+                      value={flag.note}
+                      onChange={(e) =>
+                        setRiskFlags((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, note: e.target.value } : item))
+                        )
+                      }
+                      className="flex-1 min-w-[180px] rounded border border-surface-alt bg-white px-2.5 py-1 text-xs text-heading"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setRiskFlags((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-xs text-error hover:underline"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </Card>
 

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 
 const ToastContext = createContext(null);
+const ToastStateContext = createContext([]);
 
 /**
  * ToastProvider — manages transient toast notifications via React Context.
@@ -41,9 +42,8 @@ export function ToastProvider({ children }) {
     [removeToast]
   );
 
-  const api = useMemo(
+  const actions = useMemo(
     () => ({
-      toasts,
       addToast,
       removeToast,
       success: (message, opts = {}) => addToast({ ...opts, message, type: 'success' }),
@@ -51,10 +51,21 @@ export function ToastProvider({ children }) {
       warning: (message, opts = {}) => addToast({ ...opts, message, type: 'warning' }),
       info: (message, opts = {}) => addToast({ ...opts, message, type: 'info' }),
     }),
-    [toasts, addToast, removeToast]
+    [addToast, removeToast]
   );
 
-  return <ToastContext.Provider value={api}>{children}</ToastContext.Provider>;
+  return (
+    <ToastContext.Provider value={actions}>
+      <ToastStateContext.Provider value={toasts}>{children}</ToastStateContext.Provider>
+    </ToastContext.Provider>
+  );
+}
+
+/**
+ * useToastState — subscribe to active toast list (used by ToastViewport).
+ */
+export function useToastState() {
+  return useContext(ToastStateContext);
 }
 
 /**
