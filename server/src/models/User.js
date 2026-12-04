@@ -61,6 +61,13 @@ const userSchema = new mongoose.Schema(
       max: 5,
       default: 0,
     },
+    trustBreakdown: {
+      cleanliness: { type: Number, min: 0, max: 5, default: 0 },
+      security: { type: Number, min: 0, max: 5, default: 0 },
+      communication: { type: Number, min: 0, max: 5, default: 0 },
+      punctuality: { type: Number, min: 0, max: 5, default: 0 },
+      reviewCount: { type: Number, min: 0, default: 0 },
+    },
     notificationPrefs: {
       type: mongoose.Schema.Types.Mixed,
       default: {},
@@ -90,6 +97,13 @@ userSchema.methods.toSafeObject = function toSafeObject() {
     phone: this.phone,
     avatarUrl: this.avatarUrl,
     trustScore: this.trustScore,
+    trustBreakdown: this.trustBreakdown || {
+      cleanliness: 0,
+      security: 0,
+      communication: 0,
+      punctuality: 0,
+      reviewCount: 0,
+    },
     notificationPrefs: this.notificationPrefs,
     isSuspended: this.isSuspended,
     hasPassword: Boolean(this.passwordHash),

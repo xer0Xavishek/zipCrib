@@ -130,6 +130,16 @@ const listingSchema = new mongoose.Schema(
       max: 5,
       default: 0,
     },
+    trustBreakdown: {
+      cleanliness: { type: Number, min: 0, max: 5, default: 0 },
+      security: { type: Number, min: 0, max: 5, default: 0 },
+      communication: { type: Number, min: 0, max: 5, default: 0 },
+      punctuality: { type: Number, min: 0, max: 5, default: 0 },
+      reviewCount: { type: Number, min: 0, default: 0 },
+    },
+    aiAnalyzedAt: {
+      type: Date,
+    },
   },
   {
     timestamps: { createdAt: true, updatedAt: true },
