@@ -68,6 +68,9 @@ export default function PublicLayout({ user: userProp, onLogout: onLogoutProp, c
             <NavLink to="/explore" className={navLinkClass}>
               Explore
             </NavLink>
+            <NavLink to="/matchmaker" className={navLinkClass}>
+              AI Matchmaker
+            </NavLink>
             <NavLink to="/owner/spaces/new" className={navLinkClass}>
               List your space
             </NavLink>
@@ -175,6 +178,13 @@ export default function PublicLayout({ user: userProp, onLogout: onLogoutProp, c
               className="block rounded-lg px-3 py-2 text-sm font-medium text-heading hover:bg-sage-tint/50"
             >
               Explore
+            </Link>
+            <Link
+              to="/matchmaker"
+              onClick={() => setMobileOpen(false)}
+              className="block rounded-lg px-3 py-2 text-sm font-medium text-heading hover:bg-sage-tint/50"
+            >
+              AI Matchmaker
             </Link>
             <Link
               to="/owner/spaces/new"
