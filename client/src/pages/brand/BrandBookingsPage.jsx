@@ -160,6 +160,11 @@ export default function BrandBookingsPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {b.status === 'approved' && b.paymentStatus === 'unpaid' && (
+                    <Link to={`/bookings/${b._id}?tab=invoices`}>
+                      <Button size="sm">Pay Rent &amp; Deposit</Button>
+                    </Link>
+                  )}
                   <Link to={`/bookings/${b._id}`}>
                     <Button size="sm" variant="secondary">
                       Open Booking
