@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   Badge,
   Button,
@@ -11,6 +11,8 @@ import {
   useToast,
 } from '../../components';
 import InventoryTab from '../../components/InventoryTab';
+import PaymentsTab from '../../components/PaymentsTab';
+import ReviewSection from '../../components/ReviewSection';
 import {
   activateBookingApi,
   approveBookingApi,
@@ -36,23 +38,30 @@ const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'inventory', label: 'Inventory & Returns' },
   { id: 'chat', label: 'Chat' },
-  { id: 'invoices', label: 'Invoices' },
+  { id: 'invoices', label: 'Payments & Invoices' },
   { id: 'agreement', label: 'Agreement' },
 ];
 
-/**
- * BookingDetailPage — shared workspace for a booking with Overview,
- * Inventory (Member 4), and extension tabs (Chat, Invoices, Agreement).
- */
 export default function BookingDetailPage() {
   const { id } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const toast = useToast();
 
+  const initialTab = searchParams.get('tab');
+  const validTabIds = new Set(TABS.map((t) => t.id));
+
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState(validTabIds.has(initialTab) ? initialTab : 'overview');
   const [busy, setBusy] = useState(false);
+
+  const handleTabChange = (tabId) => {
+    setActiveTab(tabId);
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', tabId);
+    setSearchParams(next, { replace: true });
+  };
 
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
@@ -155,6 +164,14 @@ export default function BookingDetailPage() {
           </div>
 
           <div className="flex flex-wrap gap-2 shrink-0">
+            {isBrand && booking.status === 'approved' && booking.paymentStatus === 'unpaid' && (
+              <Button
+                size="sm"
+                onClick={() => handleTabChange('invoices')}
+              >
+                Pay Rent &amp; Deposit
+              </Button>
+            )}
             {isOwner && booking.status === 'requested' && (
               <>
                 <Button
@@ -215,7 +232,7 @@ export default function BookingDetailPage() {
               type="button"
               role="tab"
               aria-selected={activeTab === tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleTabChange(tab.id)}
               className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
                 activeTab === tab.id
                   ? 'bg-primary text-white'
@@ -229,40 +246,44 @@ export default function BookingDetailPage() {
 
         {/* Tab Content */}
         {activeTab === 'overview' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card className="space-y-3">
-              <h3 className="font-display text-xl text-heading">Parties &amp; Space</h3>
-              <p className="text-sm text-body">
-                <strong>Brand:</strong> {booking.brand?.name} ({booking.brand?.email})
-              </p>
-              <p className="text-sm text-body">
-                <strong>Owner:</strong> {booking.owner?.name} ({booking.owner?.email})
-              </p>
-              <p className="text-sm text-body">
-                <strong>Address:</strong> {booking.listing?.address}
-              </p>
-              {booking.goodsType && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <Card className="space-y-3">
+                <h3 className="font-display text-xl text-heading">Parties &amp; Space</h3>
                 <p className="text-sm text-body">
-                  <strong>Goods:</strong> {booking.goodsType}
+                  <strong>Brand:</strong> {booking.brand?.name} ({booking.brand?.email})
                 </p>
-              )}
-            </Card>
+                <p className="text-sm text-body">
+                  <strong>Owner:</strong> {booking.owner?.name} ({booking.owner?.email})
+                </p>
+                <p className="text-sm text-body">
+                  <strong>Address:</strong> {booking.listing?.address}
+                </p>
+                {booking.goodsType && (
+                  <p className="text-sm text-body">
+                    <strong>Goods:</strong> {booking.goodsType}
+                  </p>
+                )}
+              </Card>
 
-            <Card className="space-y-3">
-              <h3 className="font-display text-xl text-heading">Status Timeline</h3>
-              <ul className="space-y-2 text-xs">
-                {(booking.statusHistory || []).map((entry, idx) => (
-                  <li key={idx} className="flex items-center justify-between border-b border-surface-alt pb-1.5">
-                    <span className="font-medium capitalize text-heading">
-                      {entry.status} {entry.note ? `— ${entry.note}` : ''}
-                    </span>
-                    <span className="text-body">
-                      {new Date(entry.at).toLocaleString()}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
+              <Card className="space-y-3">
+                <h3 className="font-display text-xl text-heading">Status Timeline</h3>
+                <ul className="space-y-2 text-xs">
+                  {(booking.statusHistory || []).map((entry, idx) => (
+                    <li key={idx} className="flex items-center justify-between border-b border-surface-alt pb-1.5">
+                      <span className="font-medium capitalize text-heading">
+                        {entry.status} {entry.note ? `— ${entry.note}` : ''}
+                      </span>
+                      <span className="text-body">
+                        {new Date(entry.at).toLocaleString()}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </div>
+
+            <ReviewSection booking={booking} />
           </div>
         )}
 
@@ -276,10 +297,7 @@ export default function BookingDetailPage() {
         )}
 
         {activeTab === 'invoices' && (
-          <EmptyState
-            title="Stripe Payments & Recurring Invoices — Ready for Tabassum (Features 2.3 & 3.6)"
-            description="Checkout links, security deposit settlement, and downloadable invoice PDFs will render here."
-          />
+          <PaymentsTab booking={booking} onPaymentChange={loadBooking} />
         )}
 
         {activeTab === 'agreement' && (

@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Badge, Button, Card, Input, StarRating, useToast } from '../../components';
+import {
+  Badge,
+  Button,
+  Card,
+  Input,
+  StarRating,
+  TrustScoreRadar,
+  useToast,
+} from '../../components';
 import { changePasswordApi, updateProfileApi } from '../../api/auth';
+import { getUserReviewsApi } from '../../api/reviews';
 import { useAuth } from '../../context/AuthContext';
 import DashboardLayout from '../../layouts/DashboardLayout';
 
@@ -22,11 +31,22 @@ export default function ProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
 
+  const [trustBreakdown, setTrustBreakdown] = useState(null);
+  const [receivedReviews, setReceivedReviews] = useState([]);
+
   useEffect(() => {
     if (user) {
       setName(user.name || '');
       setPhone(user.phone || '');
       setAvatarPreview(user.avatarUrl || '');
+      if (user._id) {
+        getUserReviewsApi(user._id)
+          .then((res) => {
+            setTrustBreakdown(res.data?.trustBreakdown || user.trustBreakdown || null);
+            setReceivedReviews(res.data?.reviews || []);
+          })
+          .catch(() => {});
+      }
     }
   }, [user]);
 
@@ -229,6 +249,48 @@ export default function ProfilePage() {
               </Button>
             </div>
           </form>
+        </Card>
+
+        {/* Zip Trust Score & Reviews Breakdown (Feature 2.4) */}
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-xl text-heading">Zip Trust Score Breakdown</h3>
+              <p className="text-xs text-body">
+                Based on {trustBreakdown?.reviewCount ?? user?.trustBreakdown?.reviewCount ?? 0} verified post-booking reviews.
+              </p>
+            </div>
+            <StarRating value={user?.trustScore || 0} showValue />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div className="md:col-span-5 flex justify-center">
+              <TrustScoreRadar
+                cleanliness={trustBreakdown?.cleanliness ?? user?.trustBreakdown?.cleanliness ?? 0}
+                security={trustBreakdown?.security ?? user?.trustBreakdown?.security ?? 0}
+                communication={trustBreakdown?.communication ?? user?.trustBreakdown?.communication ?? 0}
+                punctuality={trustBreakdown?.punctuality ?? user?.trustBreakdown?.punctuality ?? 0}
+                size={220}
+              />
+            </div>
+            <div className="md:col-span-7 space-y-2">
+              {receivedReviews.length === 0 ? (
+                <p className="text-xs text-body">
+                  No verified reviews yet. Completed bookings build your Zip Trust Score across all 4 axes.
+                </p>
+              ) : (
+                receivedReviews.slice(0, 4).map((rev) => (
+                  <div key={rev._id} className="rounded-lg border border-surface-alt bg-bg p-3 space-y-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-heading">{rev.reviewer?.name}</span>
+                      <StarRating value={rev.overallRating} showValue />
+                    </div>
+                    <p className="text-body">{rev.comment}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         </Card>
       </div>
     </DashboardLayout>

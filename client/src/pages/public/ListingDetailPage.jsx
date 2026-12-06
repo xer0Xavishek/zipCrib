@@ -8,9 +8,11 @@ import {
   MapView,
   Spinner,
   StarRating,
+  TrustScoreRadar,
 } from '../../components';
 import BookingRequestCard from '../../components/BookingRequestCard';
 import { getListingByIdApi } from '../../api/listings';
+import { getListingReviewsApi } from '../../api/reviews';
 import PublicLayout from '../../layouts/PublicLayout';
 
 const UNIT_LABELS = {
@@ -27,6 +29,8 @@ const UNIT_LABELS = {
 export default function ListingDetailPage() {
   const { id } = useParams();
   const [listing, setListing] = useState(null);
+  const [trustData, setTrustData] = useState(null);
+  const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
@@ -34,9 +38,17 @@ export default function ListingDetailPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    getListingByIdApi(id)
-      .then((res) => {
-        if (active) setListing(res.data?.listing || null);
+    Promise.all([
+      getListingByIdApi(id),
+      getListingReviewsApi(id).catch(() => null),
+    ])
+      .then(([listingRes, revRes]) => {
+        if (!active) return;
+        setListing(listingRes.data?.listing || null);
+        if (revRes?.data) {
+          setTrustData(revRes.data.trustBreakdown || null);
+          setReviews(revRes.data.reviews || []);
+        }
       })
       .catch((err) => {
         if (active) setErrorMsg(err.response?.data?.message || 'Listing not found');
@@ -273,6 +285,98 @@ export default function ListingDetailPage() {
                 ]}
                 className="h-64"
               />
+            </Card>
+
+            {/* AI Risk Disclosures (Feature 2.1) */}
+            {Array.isArray(listing.riskFlags) && listing.riskFlags.length > 0 && (
+              <Card className="space-y-3">
+                <h2 className="font-display text-xl text-heading">Space Condition &amp; Risk Notes</h2>
+                <div className="space-y-2">
+                  {listing.riskFlags.map((flag, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center gap-2 rounded-lg border border-surface-alt bg-bg px-3 py-2 text-xs"
+                    >
+                      <Badge
+                        variant={
+                          flag.severity === 'high'
+                            ? 'error'
+                            : flag.severity === 'medium'
+                            ? 'highlight'
+                            : 'sage'
+                        }
+                        className="capitalize shrink-0"
+                      >
+                        {flag.type || 'note'} · {flag.severity || 'low'}
+                      </Badge>
+                      <span className="text-body">{flag.note || String(flag)}</span>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+
+            {/* Zip Trust Score & Verified Reviews (Feature 2.4) */}
+            <Card className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-xl text-heading">Zip Trust Score &amp; Reviews</h2>
+                  <p className="text-xs text-body">
+                    Verified post-booking ratings analyzed for cleanliness, security, communication &amp; punctuality.
+                  </p>
+                </div>
+                <StarRating value={listing.trustScore || 0} showValue />
+              </div>
+
+              {(trustData?.reviewCount > 0 || reviews.length > 0) ? (
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                  <div className="md:col-span-5 flex justify-center">
+                    <TrustScoreRadar
+                      cleanliness={trustData?.cleanliness || 0}
+                      security={trustData?.security || 0}
+                      communication={trustData?.communication || 0}
+                      punctuality={trustData?.punctuality || 0}
+                      size={220}
+                    />
+                  </div>
+                  <div className="md:col-span-7 space-y-3">
+                    {reviews.map((rev) => (
+                      <div key={rev._id} className="rounded-lg border border-surface-alt bg-bg p-3 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-heading">
+                            {rev.reviewer?.name || 'Verified Brand'}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {rev.aiAnalysis?.sentiment && (
+                              <Badge
+                                variant={rev.aiAnalysis.sentiment === 'positive' ? 'primary' : 'neutral'}
+                                className="capitalize"
+                              >
+                                {rev.aiAnalysis.sentiment}
+                              </Badge>
+                            )}
+                            <StarRating value={rev.overallRating} showValue />
+                          </div>
+                        </div>
+                        <p className="text-xs text-body">{rev.comment}</p>
+                        {rev.aiAnalysis?.themes?.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {rev.aiAnalysis.themes.map((t) => (
+                              <Badge key={t} variant="neutral" className="capitalize">
+                                #{t}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-body">
+                  No verified brand reviews yet. Complete a booking here to contribute to this space&apos;s Trust Score.
+                </p>
+              )}
             </Card>
           </div>
 
