@@ -1,4 +1,4 @@
-import { ToastProvider, useToast } from '../context/ToastContext';
+import { ToastProvider, useToast, useToastState } from '../context/ToastContext';
 
 /**
  * ToastViewport — renders active toasts from ToastContext in the bottom-right corner.
@@ -7,7 +7,8 @@ import { ToastProvider, useToast } from '../context/ToastContext';
  * feedback without managing local alert banners.
  */
 export function ToastViewport() {
-  const { toasts, removeToast } = useToast();
+  const toasts = useToastState();
+  const { removeToast } = useToast();
 
   if (!toasts.length) return null;
 
