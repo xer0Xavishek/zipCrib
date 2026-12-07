@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext';
 import PublicLayout from './layouts/PublicLayout';
 import HomePage from './pages/public/HomePage';
 import ExplorePage from './pages/public/ExplorePage';
+import MatchmakerPage from './pages/public/MatchmakerPage';
 import ListingDetailPage from './pages/public/ListingDetailPage';
 import PublicPlaceholderPage from './pages/public/PublicPlaceholderPage';
 import LoginPage from './pages/public/LoginPage';
@@ -18,6 +19,7 @@ import BookingDetailPage from './pages/public/BookingDetailPage';
 import QrReceiptPage from './pages/public/QrReceiptPage';
 import AdminUsersPage from './pages/admin/AdminUsersPage';
 import AdminListingsPage from './pages/admin/AdminListingsPage';
+import AdminReviewsPage from './pages/admin/AdminReviewsPage';
 import AdminPlaceholderPage from './pages/admin/AdminPlaceholderPage';
 
 // Lazy-load Styleguide only in development so it is excluded from production bundles.
@@ -40,16 +42,7 @@ export default function App() {
             {/* ── Public ────────────────────────────────────────────────── */}
             <Route path="/" element={<HomePage />} />
             <Route path="/explore" element={<ExplorePage />} />
-            <Route
-              path="/matchmaker"
-              element={
-                <PublicPlaceholderPage
-                  title="AI Space Matchmaker"
-                  owner="Sreema"
-                  description="Feature 2.2 — Banglish/Bangla/English Gemini requirement parser and ranked matching will be built here."
-                />
-              }
-            />
+            <Route path="/matchmaker" element={<MatchmakerPage />} />
             <Route path="/listings/:id" element={<ListingDetailPage />} />
             <Route path="/verify/inventory/:qrToken" element={<QrReceiptPage />} />
 
@@ -175,11 +168,7 @@ export default function App() {
               path="/admin/reviews"
               element={
                 <ProtectedRoute roles={['admin']}>
-                  <AdminPlaceholderPage
-                    title="Review & Abuse Moderation Queue"
-                    owner="Zubair"
-                    description="Feature 2.4 — Flagged reviews from Gemini abuse detection will be reviewed here."
-                  />
+                  <AdminReviewsPage />
                 </ProtectedRoute>
               }
             />
