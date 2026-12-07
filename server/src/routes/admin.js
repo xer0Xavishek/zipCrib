@@ -36,4 +36,17 @@ router.patch(
   asyncHandler(adminController.updateListingStatus)
 );
 
+router.get('/reviews', asyncHandler(adminController.listReviews));
+
+router.patch(
+  '/reviews/:id/moderate',
+  [
+    param('id').isMongoId().withMessage('Invalid review ID'),
+    body('action').isIn(['approve', 'reject']).withMessage('action must be approve or reject'),
+    body('note').optional().trim().isLength({ max: 500 }),
+    validateRequest,
+  ],
+  asyncHandler(adminController.moderateReview)
+);
+
 module.exports = router;

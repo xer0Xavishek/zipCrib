@@ -1,6 +1,9 @@
 'use strict';
 const User = require('../models/User');
 const Listing = require('../models/Listing');
+const Review = require('../models/Review');
+const { recalculateTrustScores } = require('../services/trustScore');
+const { notify } = require('../services/notify');
 
 function parsePagination(query) {
   const page = Math.max(1, parseInt(query.page || '1', 10));
@@ -136,9 +139,89 @@ async function updateListingStatus(req, res) {
   });
 }
 
+/**
+ * GET /api/admin/reviews — paginated review moderation queue (defaults to flagged).
+ */
+async function listReviews(req, res) {
+  const { status = 'flagged' } = req.query;
+  const { page, limit, skip } = parsePagination(req.query);
+
+  const filter = {};
+  if (status && ['flagged', 'approved', 'rejected'].includes(status)) {
+    filter.moderationStatus = status;
+  }
+
+  const [items, total, flaggedCount] = await Promise.all([
+    Review.find(filter)
+      .populate('reviewer', 'name email role')
+      .populate('reviewee', 'name email role')
+      .populate('listing', 'title area')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit),
+    Review.countDocuments(filter),
+    Review.countDocuments({ moderationStatus: 'flagged' }),
+  ]);
+
+  return res.json({
+    success: true,
+    data: {
+      items,
+      flaggedCount,
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  });
+}
+
+/**
+ * PATCH /api/admin/reviews/:id/moderate — Admin approves or rejects a review
+ * and recomputes the Zip Trust Score when approved or removed.
+ */
+async function moderateReview(req, res) {
+  const { action, note = '' } = req.body;
+  const review = await Review.findById(req.params.id).populate('listing', 'title');
+  if (!review) {
+    return res.status(404).json({ success: false, message: 'Review not found' });
+  }
+
+  const nextStatus = action === 'approve' ? 'approved' : 'rejected';
+  review.moderationStatus = nextStatus;
+  review.moderatedBy = req.user._id;
+  review.moderatedAt = new Date();
+  review.moderationNote = String(note || '').trim();
+  await review.save();
+
+  await recalculateTrustScores({
+    userId: review.reviewee,
+    listingId: review.direction === 'brand_to_owner' ? review.listing?._id || review.listing : null,
+  });
+
+  await notify({
+    userId: review.reviewer,
+    type: nextStatus === 'approved' ? 'review_approved' : 'review_rejected',
+    title: nextStatus === 'approved' ? 'Your review was approved' : 'Your review was removed',
+    body:
+      nextStatus === 'approved'
+        ? `Your review for ${review.listing?.title || 'a booking'} has been published.`
+        : `Your review for ${review.listing?.title || 'a booking'} did not pass moderation.${review.moderationNote ? ` Reason: ${review.moderationNote}` : ''}`,
+    link: `/bookings/${review.booking}`,
+  });
+
+  return res.json({
+    success: true,
+    data: { review },
+    message: `Review ${nextStatus}`,
+  });
+}
+
 module.exports = {
   listUsers,
   updateUserStatus,
   listListings,
   updateListingStatus,
+  listReviews,
+  moderateReview,
 };

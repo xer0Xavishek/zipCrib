@@ -19,3 +19,13 @@ export async function updateAdminListingStatusApi(listingId, payload) {
   const { data } = await api.patch(`/api/admin/listings/${listingId}/status`, payload);
   return data;
 }
+
+export async function getAdminReviewsApi(params = {}) {
+  const { data } = await api.get('/api/admin/reviews', { params });
+  return data;
+}
+
+export async function moderateAdminReviewApi(reviewId, payload) {
+  const { data } = await api.patch(`/api/admin/reviews/${reviewId}/moderate`, payload);
+  return data;
+}
