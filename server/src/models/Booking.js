@@ -102,6 +102,22 @@ const bookingSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    handoverSlot: {
+      date: { type: Date },
+      startTime: { type: String, default: '10:00' },
+      endTime: { type: String, default: '11:00' },
+    },
+    pickupSlot: {
+      date: { type: Date },
+      startTime: { type: String, default: '15:00' },
+      endTime: { type: String, default: '16:00' },
+    },
+    calendarEvents: {
+      ownerHandoverEventId: { type: String, default: '' },
+      brandHandoverEventId: { type: String, default: '' },
+      ownerPickupEventId: { type: String, default: '' },
+      brandPickupEventId: { type: String, default: '' },
+    },
     statusHistory: [
       {
         status: { type: String, required: true },
