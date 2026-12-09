@@ -1,8 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Button, Card, Input, Select, Textarea, useToast } from './index';
 import { createBookingApi } from '../api/bookings';
+import { getListingSlotsApi } from '../api/calendar';
 import { useAuth } from '../context/AuthContext';
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const UNIT_LABELS = {
   per_shelf: 'per shelf',
@@ -63,8 +66,33 @@ export default function BookingRequestCard({ listing }) {
   );
   const [goodsType, setGoodsType] = useState(listing.allowedGoods?.[0] || '');
   const [notes, setNotes] = useState('');
+  const [slots, setSlots] = useState([]);
+  const [selectedHandoverSlotId, setSelectedHandoverSlotId] = useState('');
+  const [selectedPickupSlotId, setSelectedPickupSlotId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    if (!listing?._id) return;
+    getListingSlotsApi(listing._id)
+      .then((res) => {
+        if (active) setSlots(res.data?.items || []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [listing?._id]);
+
+  const dropOffSlots = useMemo(
+    () => slots.filter((s) => s.slotType === 'drop_off' || s.slotType === 'both'),
+    [slots]
+  );
+  const pickupSlots = useMemo(
+    () => slots.filter((s) => s.slotType === 'pickup' || s.slotType === 'both'),
+    [slots]
+  );
 
   const preview = useMemo(
     () => computePreview(listing, startDate, endDate, areaRequested),
@@ -82,6 +110,8 @@ export default function BookingRequestCard({ listing }) {
 
     setSubmitting(true);
     try {
+      const hObj = dropOffSlots.find((s) => s._id === selectedHandoverSlotId);
+      const pObj = pickupSlots.find((s) => s._id === selectedPickupSlotId);
       const res = await createBookingApi({
         listingId: listing._id,
         startDate,
@@ -89,6 +119,12 @@ export default function BookingRequestCard({ listing }) {
         areaRequested: Number(areaRequested),
         goodsType,
         notes,
+        ...(hObj
+          ? { handoverSlot: { date: startDate, startTime: hObj.startTime, endTime: hObj.endTime } }
+          : {}),
+        ...(pObj
+          ? { pickupSlot: { date: endDate, startTime: pObj.startTime, endTime: pObj.endTime } }
+          : {}),
       });
       toast.success('Booking request sent to owner!');
       navigate(`/bookings/${res.data.booking._id}`);
@@ -172,6 +208,39 @@ export default function BookingRequestCard({ listing }) {
           onChange={(e) => setNotes(e.target.value)}
           rows={2}
         />
+
+        {(dropOffSlots.length > 0 || pickupSlots.length > 0) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {dropOffSlots.length > 0 && (
+              <Select
+                label="Drop-off Window"
+                value={selectedHandoverSlotId}
+                onChange={(e) => setSelectedHandoverSlotId(e.target.value)}
+                options={[
+                  { value: '', label: 'Default (10:00–11:00)' },
+                  ...dropOffSlots.map((s) => ({
+                    value: s._id,
+                    label: `${DAY_NAMES[s.dayOfWeek]} ${s.startTime}–${s.endTime}`,
+                  })),
+                ]}
+              />
+            )}
+            {pickupSlots.length > 0 && (
+              <Select
+                label="Check-out Window"
+                value={selectedPickupSlotId}
+                onChange={(e) => setSelectedPickupSlotId(e.target.value)}
+                options={[
+                  { value: '', label: 'Default (15:00–16:00)' },
+                  ...pickupSlots.map((s) => ({
+                    value: s._id,
+                    label: `${DAY_NAMES[s.dayOfWeek]} ${s.startTime}–${s.endTime}`,
+                  })),
+                ]}
+              />
+            )}
+          </div>
+        )}
 
         {preview && (
           <div className="space-y-1.5 rounded-xl border border-surface-alt bg-bg/60 p-3.5 text-sm">
