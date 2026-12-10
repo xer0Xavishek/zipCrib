@@ -14,6 +14,8 @@ import {
 } from '../../components';
 import HeroDotMatrix from '../../components/HeroDotMatrix';
 import PublicLayout from '../../layouts/PublicLayout';
+import { useAuth } from '../../context/AuthContext';
+import { getWishlistApi, toggleWishlistApi } from '../../api/wishlist';
 import {
   estimateEarningsApi,
   getCouriersApi,
@@ -63,6 +65,7 @@ const FAQ_ITEMS = [
  * are loaded from MongoDB via the Express API with zero hardcoded records.
  */
 export default function HomePage() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
 
@@ -81,6 +84,16 @@ export default function HomePage() {
   const [couriers, setCouriers] = useState([]);
   const [activeAreaTab, setActiveAreaTab] = useState('All');
   const [heartedIds, setHeartedIds] = useState(() => new Set());
+
+  useEffect(() => {
+    if (!user) {
+      setHeartedIds(new Set());
+      return;
+    }
+    getWishlistApi()
+      .then((res) => setHeartedIds(new Set(res.data?.listingIds || [])))
+      .catch(() => {});
+  }, [user]);
 
   // How-it-works tab & FAQ state
   const [howTab, setHowTab] = useState('brand');
@@ -171,14 +184,23 @@ export default function HomePage() {
     }
   };
 
-  const toggleHeart = (id) => {
+  const toggleHeart = async (id) => {
     setHeartedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-    toast.info('Saved locally — sign in to sync your wishlist once Module 3 is live.');
+    if (user) {
+      try {
+        const res = await toggleWishlistApi(id);
+        toast.success(res.data?.saved ? 'Saved to wishlist' : 'Removed from wishlist');
+      } catch {
+        // ignore network hiccup on toggle
+      }
+    } else {
+      toast.info('Sign in to save spaces permanently to your wishlist.');
+    }
   };
 
   const formatDateShort = (iso) => {
@@ -192,7 +214,7 @@ export default function HomePage() {
       <section className="relative overflow-hidden border-b border-surface-alt bg-bg">
         <HeroDotMatrix />
 
-        <div className="relative z-10 mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+        <div className="relative z-10 mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
             <Badge variant="highlight">Dhaka Micro-Warehousing · BDT (৳)</Badge>
             <h1 className="mt-4 font-display text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight text-heading">
@@ -208,7 +230,7 @@ export default function HomePage() {
           <form
             onSubmit={handleSearchSubmit}
             aria-label="Search storage spaces"
-            className="mx-auto mt-8 max-w-5xl rounded-card border border-surface-alt bg-white p-3 shadow-card"
+            className="mx-auto mt-6 max-w-5xl rounded-card border border-surface-alt bg-white p-3 shadow-card"
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
               <Select
@@ -299,7 +321,7 @@ export default function HomePage() {
       </section>
 
       {/* ── 4. FEATURED SPACES BY AREA (from MongoDB) ───────────────────────── */}
-      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
+      <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
           <div>
             <h2 className="font-display text-3xl text-heading">Featured spaces in Dhaka</h2>
@@ -347,7 +369,7 @@ export default function HomePage() {
               const coverPhoto = space.photos?.[0]?.url;
               const isHearted = heartedIds.has(space._id);
               return (
-                <Card key={space._id} padding="none" hoverable className="overflow-hidden flex flex-col">
+                <Card key={space._id} padding="none" hoverable className="overflow-hidden flex h-full flex-col">
                   <div className="relative aspect-[16/10] bg-surface-alt/60">
                     {coverPhoto ? (
                       <img
@@ -361,7 +383,7 @@ export default function HomePage() {
                         No photo uploaded
                       </div>
                     )}
-                    <div className="absolute top-3 left-3 flex gap-1.5">
+                    <div className="absolute top-3 left-3 pr-10 flex flex-wrap gap-1.5">
                       <Badge variant="sage">{space.area}</Badge>
                       {space.returnsFriendly && <Badge variant="highlight">Returns-friendly</Badge>}
                     </div>
@@ -417,8 +439,8 @@ export default function HomePage() {
 
       {/* ── 5. HOW IT WORKS (Brand / Owner tabs) ────────────────────────────── */}
       <section className="border-y border-surface-alt bg-surface-alt/40">
-        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <h2 className="font-display text-3xl text-heading">How ZipCrib works</h2>
             <div role="tablist" aria-label="Workflow role" className="inline-flex rounded-lg border border-surface-alt bg-white p-1">
               {[
@@ -478,7 +500,7 @@ export default function HomePage() {
                   },
                 ]
             ).map((item) => (
-              <Card key={item.step} className="space-y-2">
+              <Card key={item.step} className="h-full space-y-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-primary">
                   Step {item.step}
                 </span>
@@ -491,7 +513,7 @@ export default function HomePage() {
       </section>
 
       {/* ── 6. OWNER EARNINGS ESTIMATOR (real DB aggregation) ───────────────── */}
-      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
+      <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
         <Card padding="lg" className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
           <div className="space-y-3">
             <Badge variant="sage">Live Market Data</Badge>
@@ -565,7 +587,7 @@ export default function HomePage() {
 
       {/* ── 7. AI SHOWCASE ──────────────────────────────────────────────────── */}
       <section className="border-y border-surface-alt bg-surface-alt/40">
-        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8 space-y-6">
+        <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div>
               <h2 className="font-display text-3xl text-heading">Built-in Gemini AI assistance</h2>
@@ -598,7 +620,7 @@ export default function HomePage() {
                 desc: 'Fills fixed storage agreement clauses in plain English, বাংলা, or both, locks hashes on mutual acceptance, and exports PDFs.',
               },
             ].map((item) => (
-              <Card key={item.title} className="space-y-2">
+              <Card key={item.title} className="h-full space-y-2">
                 <h3 className="font-display text-xl text-heading">{item.title}</h3>
                 <p className="text-sm text-body">{item.desc}</p>
               </Card>
@@ -608,7 +630,7 @@ export default function HomePage() {
       </section>
 
       {/* ── 8. TRUST SECTION ────────────────────────────────────────────────── */}
-      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
+      <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <Card className="lg:col-span-5 flex flex-col items-center text-center">
             <Badge variant="sage">Sample Trust Breakdown</Badge>
@@ -644,7 +666,7 @@ export default function HomePage() {
                   text: 'Owner-confirmed SKU check-ins, QR receipts, partial pick-up ledgers, and return parcel tracking.',
                 },
               ].map((pillar) => (
-                <Card key={pillar.title} padding="sm" className="space-y-1.5">
+                <Card key={pillar.title} padding="sm" className="h-full space-y-1.5">
                   <h3 className="text-sm font-semibold text-heading">{pillar.title}</h3>
                   <p className="text-xs text-body leading-relaxed">{pillar.text}</p>
                 </Card>
@@ -702,8 +724,8 @@ export default function HomePage() {
       )}
 
       {/* ── 11. FAQ ACCORDION (+ PublicLayout Footer) ───────────────────────── */}
-      <section className="border-t border-surface-alt mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:px-8">
-        <h2 className="font-display text-3xl text-heading text-center mb-8">
+      <section className="border-t border-surface-alt mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+        <h2 className="font-display text-3xl text-heading text-center mb-6">
           Frequently asked questions
         </h2>
         <div className="space-y-3">
