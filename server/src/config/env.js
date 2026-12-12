@@ -40,16 +40,20 @@ module.exports = {
   MAP_CONTACT_EMAIL:      process.env.MAP_CONTACT_EMAIL      || '',
 
   // Google OAuth + Calendar
-  GOOGLE_CLIENT_ID:       process.env.GOOGLE_CLIENT_ID       || '',
-  GOOGLE_CLIENT_SECRET:   process.env.GOOGLE_CLIENT_SECRET   || '',
-  GOOGLE_REDIRECT_URI:    process.env.GOOGLE_REDIRECT_URI    || '',
+  GOOGLE_CLIENT_ID:           process.env.GOOGLE_CLIENT_ID           || '',
+  GOOGLE_CLIENT_SECRET:       process.env.GOOGLE_CLIENT_SECRET       || '',
+  GOOGLE_REDIRECT_URI:        process.env.GOOGLE_REDIRECT_URI        || '',
+  GOOGLE_CALENDAR_REDIRECT_URI: process.env.GOOGLE_CALENDAR_REDIRECT_URI || '',
 
   // Stripe
   STRIPE_SECRET_KEY:      process.env.STRIPE_SECRET_KEY      || '',
   STRIPE_WEBHOOK_SECRET:  process.env.STRIPE_WEBHOOK_SECRET  || '',
 
-  // Resend
-  RESEND_API_KEY:         process.env.RESEND_API_KEY         || '',
+  // Email (Gmail SMTP via Nodemailer)
+  SMTP_HOST:              process.env.SMTP_HOST              || 'smtp.gmail.com',
+  SMTP_PORT:              parseInt(process.env.SMTP_PORT || '465', 10),
+  SMTP_USER:              process.env.SMTP_USER              || '',
+  SMTP_PASS:              process.env.SMTP_PASS              || '',
   EMAIL_FROM:             process.env.EMAIL_FROM             || '',
 
   // Cloudinary

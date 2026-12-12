@@ -1,19 +1,15 @@
 'use strict';
-const Stripe = require('stripe');
-const { CLIENT_URL, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } = require('../config/env');
 const Booking = require('../models/Booking');
 const Payment = require('../models/Payment');
 const InventoryLog = require('../models/InventoryLog');
 const { notify } = require('../services/notify');
-
-function getStripe() {
-  if (!STRIPE_SECRET_KEY || STRIPE_SECRET_KEY === 'sk_test_') {
-    const err = new Error('Stripe is not configured on the server (missing STRIPE_SECRET_KEY).');
-    err.status = 503;
-    throw err;
-  }
-  return Stripe(STRIPE_SECRET_KEY);
-}
+const { markInvoicePaid } = require('../services/billing');
+const {
+  createBookingCheckoutSession,
+  constructWebhookEvent,
+  retrieveCheckoutSession,
+  refundPaymentIntent,
+} = require('../services/stripe');
 
 /**
  * Idempotent transition: marks Payment and Booking as paid once Stripe confirms payment.
@@ -115,62 +111,12 @@ async function createCheckoutSession(req, res) {
     });
   }
 
-  const stripe = getStripe();
-  const lineItems = [];
-
-  if (rentAmount > 0) {
-    lineItems.push({
-      price_data: {
-        currency: 'bdt',
-        product_data: {
-          name: `Storage Rent — ${booking.listing?.title || 'ZipCrib Space'}`,
-          description: `${booking.areaRequested} sq ft`,
-        },
-        unit_amount: rentAmount * 100,
-      },
-      quantity: 1,
-    });
-  }
-
-  if (depositAmount > 0) {
-    lineItems.push({
-      price_data: {
-        currency: 'bdt',
-        product_data: {
-          name: 'Refundable Security Deposit',
-          description: 'Held securely and refunded or adjusted after check-out inspection',
-        },
-        unit_amount: depositAmount * 100,
-      },
-      quantity: 1,
-    });
-  }
-
-  if (platformFee > 0) {
-    lineItems.push({
-      price_data: {
-        currency: 'bdt',
-        product_data: {
-          name: 'ZipCrib Platform Fee (5%)',
-        },
-        unit_amount: platformFee * 100,
-      },
-      quantity: 1,
-    });
-  }
-
-  const baseUrl = CLIENT_URL.replace(/\/+$/, '');
-  const session = await stripe.checkout.sessions.create({
-    mode: 'payment',
-    line_items: lineItems,
-    customer_email: req.user.email || undefined,
-    metadata: {
-      bookingId: booking._id.toString(),
-      brandId: booking.brand.toString(),
-      ownerId: booking.owner.toString(),
-    },
-    success_url: `${baseUrl}/bookings/${booking._id}?tab=invoices&payment=success&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${baseUrl}/bookings/${booking._id}?tab=invoices&payment=cancelled`,
+  const session = await createBookingCheckoutSession({
+    booking,
+    rentAmount,
+    depositAmount,
+    platformFee,
+    customerEmail: req.user.email,
   });
 
   const payment = await Payment.findOneAndUpdate(
@@ -208,30 +154,28 @@ async function createCheckoutSession(req, res) {
  */
 async function handleStripeWebhook(req, res) {
   const sig = req.headers['stripe-signature'];
-  const stripe = getStripe();
 
   let event;
-  if (STRIPE_WEBHOOK_SECRET && STRIPE_WEBHOOK_SECRET !== 'whsec_') {
-    try {
-      event = stripe.webhooks.constructEvent(req.body, sig, STRIPE_WEBHOOK_SECRET);
-    } catch (err) {
-      return res.status(400).send(`Webhook signature error: ${err.message}`);
+  try {
+    event = constructWebhookEvent(req.body, sig);
+  } catch (err) {
+    if (err.status === 503) {
+      return res.status(503).send(err.message);
     }
-  } else if (process.env.NODE_ENV !== 'production') {
-    // Allow unsigned local Stripe CLI/dev forwarding when webhook secret isn't set yet
-    try {
-      event = JSON.parse(Buffer.isBuffer(req.body) ? req.body.toString('utf8') : req.body);
-    } catch {
-      return res.status(400).send('Invalid webhook payload');
-    }
-  } else {
-    return res.status(503).send('STRIPE_WEBHOOK_SECRET is not configured');
+    return res.status(400).send(`Webhook signature error: ${err.message}`);
   }
 
   if (event.type === 'checkout.session.completed') {
     const session = event.data.object;
+    const invoiceId = session.metadata?.invoiceId;
     const bookingId = session.metadata?.bookingId;
-    if (bookingId && session.payment_status === 'paid') {
+    if (invoiceId && session.payment_status === 'paid') {
+      await markInvoicePaid({
+        invoiceId,
+        sessionId: session.id,
+        paymentIntentId: typeof session.payment_intent === 'string' ? session.payment_intent : '',
+      });
+    } else if (bookingId && session.payment_status === 'paid') {
       await markPaymentPaid({
         bookingId,
         sessionId: session.id,
@@ -256,8 +200,7 @@ async function handleStripeWebhook(req, res) {
  */
 async function verifyCheckoutSession(req, res) {
   const { sessionId } = req.params;
-  const stripe = getStripe();
-  const session = await stripe.checkout.sessions.retrieve(sessionId);
+  const session = await retrieveCheckoutSession(sessionId);
 
   if (!session || !session.metadata?.bookingId) {
     return res.status(404).json({ success: false, message: 'Checkout session not found' });
@@ -411,11 +354,9 @@ async function settleDeposit(req, res) {
   let refundId = '';
 
   if (refundAmount > 0 && payment.stripePaymentIntentId) {
-    const stripe = getStripe();
-    const refund = await stripe.refunds.create({
-      payment_intent: payment.stripePaymentIntentId,
-      amount: refundAmount * 100,
-      reason: 'requested_by_customer',
+    const refund = await refundPaymentIntent({
+      paymentIntentId: payment.stripePaymentIntentId,
+      amountBdt: refundAmount,
       metadata: {
         bookingId: booking._id.toString(),
         deductionAmount: String(deduction),
