@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Badge,
   Button,
   Card,
+  EmptyState,
   Input,
+  Modal,
   Spinner,
   Textarea,
   useToast,
@@ -15,6 +17,13 @@ import {
   settleDepositApi,
   verifyPaymentSessionApi,
 } from '../api/payments';
+import {
+  createInvoiceCheckoutApi,
+  generateBookingInvoiceApi,
+  getBookingInvoicesApi,
+  updateInvoiceLateFeeRuleApi,
+  verifyInvoiceSessionApi,
+} from '../api/invoices';
 import { useAuth } from '../context/AuthContext';
 
 const DEPOSIT_BADGE = {
@@ -49,13 +58,28 @@ export default function PaymentsTab({ booking, onPaymentChange }) {
   const [deductionAmount, setDeductionAmount] = useState('0');
   const [inspectionNote, setInspectionNote] = useState('');
 
+  // Recurring monthly invoices state (Feature 3.6)
+  const [invoices, setInvoices] = useState([]);
+  const [billingMonth, setBillingMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [graceDays, setGraceDays] = useState('3');
+  const [feePercent, setFeePercent] = useState('5');
+  const [issuingInvoice, setIssuingInvoice] = useState(false);
+  const [payingInvoiceId, setPayingInvoiceId] = useState('');
+  const [lateFeeTarget, setLateFeeTarget] = useState(null);
+  const [lateFeeRuleForm, setLateFeeRuleForm] = useState({ graceDays: '3', feePercent: '5' });
+  const [savingLateFee, setSavingLateFee] = useState(false);
+
   const loadPayment = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getBookingPaymentApi(booking._id);
-      setPayment(res.data?.payment || null);
-      setCheckoutEligible(Boolean(res.data?.checkoutEligible));
-      setCanSettleDeposit(Boolean(res.data?.canSettleDeposit));
+      const [payRes, invRes] = await Promise.all([
+        getBookingPaymentApi(booking._id),
+        getBookingInvoicesApi(booking._id),
+      ]);
+      setPayment(payRes.data?.payment || null);
+      setCheckoutEligible(Boolean(payRes.data?.checkoutEligible));
+      setCanSettleDeposit(Boolean(payRes.data?.canSettleDeposit));
+      setInvoices(invRes.data?.invoices || []);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not load payment details');
     } finally {
@@ -66,9 +90,21 @@ export default function PaymentsTab({ booking, onPaymentChange }) {
   useEffect(() => {
     const paymentResult = searchParams.get('payment');
     const sessionId = searchParams.get('session_id');
+    const invoiceSessionId = searchParams.get('invoice_session_id');
 
     async function handleReturnOrLoad() {
-      if (paymentResult === 'success' && sessionId) {
+      if (invoiceSessionId) {
+        setLoading(true);
+        try {
+          await verifyInvoiceSessionApi(invoiceSessionId);
+          toast.success('Recurring invoice payment confirmed!');
+          const cleaned = new URLSearchParams(searchParams);
+          cleaned.delete('invoice_session_id');
+          setSearchParams(cleaned, { replace: true });
+        } catch (err) {
+          toast.error(err.response?.data?.message || 'Could not verify invoice payment');
+        }
+      } else if (paymentResult === 'success' && sessionId) {
         setLoading(true);
         try {
           await verifyPaymentSessionApi(sessionId);
@@ -93,6 +129,64 @@ export default function PaymentsTab({ booking, onPaymentChange }) {
     handleReturnOrLoad();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booking._id]);
+
+  const handleGenerateInvoice = async (e) => {
+    e.preventDefault();
+    setIssuingInvoice(true);
+    try {
+      const res = await generateBookingInvoiceApi(booking._id, {
+        billingMonth,
+        graceDays: Number(graceDays) || 3,
+        feePercent: Number(feePercent) || 5,
+      });
+      toast.success(res.message || 'Monthly invoice generated');
+      await loadPayment();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not issue monthly invoice');
+    } finally {
+      setIssuingInvoice(false);
+    }
+  };
+
+  const handlePayInvoice = async (invoiceId) => {
+    setPayingInvoiceId(invoiceId);
+    try {
+      const res = await createInvoiceCheckoutApi(invoiceId);
+      const url = res.data?.checkoutUrl;
+      if (!url) throw new Error('Stripe Checkout URL missing');
+      window.location.href = url;
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Could not start invoice checkout');
+      setPayingInvoiceId('');
+    }
+  };
+
+  const openLateFeeModal = (inv) => {
+    setLateFeeTarget(inv);
+    setLateFeeRuleForm({
+      graceDays: String(inv.lateFeeRule?.graceDays ?? 3),
+      feePercent: String(inv.lateFeeRule?.feePercent ?? 5),
+    });
+  };
+
+  const handleUpdateLateFee = async (e) => {
+    e.preventDefault();
+    if (!lateFeeTarget) return;
+    setSavingLateFee(true);
+    try {
+      await updateInvoiceLateFeeRuleApi(lateFeeTarget._id, {
+        graceDays: Number(lateFeeRuleForm.graceDays),
+        feePercent: Number(lateFeeRuleForm.feePercent),
+      });
+      toast.success('Late-fee rule updated');
+      setLateFeeTarget(null);
+      await loadPayment();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not update late-fee rule');
+    } finally {
+      setSavingLateFee(false);
+    }
+  };
 
   const handleCheckout = async () => {
     setPaying(true);
@@ -341,6 +435,165 @@ export default function PaymentsTab({ booking, onPaymentChange }) {
             )}
           </Card>
         )}
+
+      {/* Recurring Monthly Invoices & PDF Receipts (Feature 3.6) */}
+      <Card className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-alt pb-3">
+          <div>
+            <h3 className="font-display text-xl text-heading">Monthly Recurring Invoices</h3>
+            <p className="text-xs text-body">
+              Automatic monthly billing with configurable grace periods, late fees, Stripe Checkout, and printable PDF receipts.
+            </p>
+          </div>
+          <Badge variant="sage">{invoices.length} invoice(s)</Badge>
+        </div>
+
+        {(isOwner || user?.role === 'admin') && booking.status === 'active' && (
+          <form
+            onSubmit={handleGenerateInvoice}
+            className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end rounded-xl border border-surface-alt bg-bg/50 p-3.5"
+          >
+            <Input
+              label="Billing Month"
+              type="month"
+              required
+              value={billingMonth}
+              onChange={(e) => setBillingMonth(e.target.value)}
+            />
+            <Input
+              label="Grace Days"
+              type="number"
+              min="0"
+              max="30"
+              value={graceDays}
+              onChange={(e) => setGraceDays(e.target.value)}
+            />
+            <Input
+              label="Late Fee (%)"
+              type="number"
+              min="0"
+              max="50"
+              value={feePercent}
+              onChange={(e) => setFeePercent(e.target.value)}
+            />
+            <Button type="submit" size="sm" loading={issuingInvoice}>
+              Issue Monthly Invoice
+            </Button>
+          </form>
+        )}
+
+        {invoices.length === 0 ? (
+          <EmptyState
+            title="No recurring invoices yet"
+            description={
+              booking.status === 'active'
+                ? 'Monthly invoices generate automatically on the 1st of each month, or the owner can issue one above.'
+                : 'Recurring monthly billing begins once this booking becomes active.'
+            }
+          />
+        ) : (
+          <div className="space-y-3">
+            {invoices.map((inv) => {
+              const badgeVar =
+                inv.status === 'paid'
+                  ? 'primary'
+                  : inv.status === 'overdue'
+                  ? 'error'
+                  : 'highlight';
+              return (
+                <div
+                  key={inv._id}
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-surface-alt p-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-sm font-semibold text-heading">
+                        {inv.invoiceNumber}
+                      </span>
+                      <Badge variant={badgeVar}>{inv.status.toUpperCase()}</Badge>
+                      <span className="text-xs text-body">Month: {inv.billingMonth}</span>
+                    </div>
+                    <p className="text-xs text-body">
+                      Base Rent: ৳{inv.baseRentAmount?.toLocaleString()}
+                      {inv.lateFeeAmount > 0 && (
+                        <span className="text-error">
+                          {' '}
+                          + Late Fee: ৳{inv.lateFeeAmount.toLocaleString()}
+                        </span>
+                      )}{' '}
+                      · <strong>Total: ৳{inv.totalAmount?.toLocaleString()}</strong> · Due{' '}
+                      {new Date(inv.dueDate).toLocaleDateString()} (Grace: {inv.lateFeeRule?.graceDays ?? 3}d /{' '}
+                      {inv.lateFeeRule?.feePercent ?? 5}%)
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link to={`/invoices/${inv._id}/print`} target="_blank" rel="noreferrer">
+                      <Button size="sm" variant="outline">
+                        {inv.status === 'paid' ? 'PDF Receipt' : 'View / Print PDF'}
+                      </Button>
+                    </Link>
+
+                    {(isOwner || user?.role === 'admin') &&
+                      (inv.status === 'unpaid' || inv.status === 'overdue') && (
+                        <Button size="sm" variant="ghost" onClick={() => openLateFeeModal(inv)}>
+                          Late-Fee Rule
+                        </Button>
+                      )}
+
+                    {isBrand && (inv.status === 'unpaid' || inv.status === 'overdue') && (
+                      <Button
+                        size="sm"
+                        loading={payingInvoiceId === inv._id}
+                        onClick={() => handlePayInvoice(inv._id)}
+                      >
+                        Pay ৳{inv.totalAmount?.toLocaleString()}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      <Modal
+        isOpen={Boolean(lateFeeTarget)}
+        onClose={() => setLateFeeTarget(null)}
+        title={`Late-Fee Rule — ${lateFeeTarget?.invoiceNumber || ''}`}
+      >
+        <form onSubmit={handleUpdateLateFee} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Grace Period (days)"
+              type="number"
+              min="0"
+              max="30"
+              required
+              value={lateFeeRuleForm.graceDays}
+              onChange={(e) => setLateFeeRuleForm((p) => ({ ...p, graceDays: e.target.value }))}
+            />
+            <Input
+              label="Late Fee (%)"
+              type="number"
+              min="0"
+              max="50"
+              required
+              value={lateFeeRuleForm.feePercent}
+              onChange={(e) => setLateFeeRuleForm((p) => ({ ...p, feePercent: e.target.value }))}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setLateFeeTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={savingLateFee}>
+              Save Late-Fee Rule
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
