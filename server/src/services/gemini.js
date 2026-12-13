@@ -283,9 +283,119 @@ async function analyzeReview({ comment, overallRating, categories, rateKey }) {
   };
 }
 
+/**
+ * Feature 3.5 — Draft a bilingual (English / Bangla) storage rental agreement
+ * strictly grounded in real Booking, Listing, Owner, and Brand data.
+ */
+async function generateBilingualAgreement({ booking, listing, owner, brand, languageMode = 'both', rateKey }) {
+  const startStr = new Date(booking.startDate).toISOString().slice(0, 10);
+  const endStr = new Date(booking.endDate).toISOString().slice(0, 10);
+  const days = Math.max(1, Math.ceil((new Date(booking.endDate) - new Date(booking.startDate)) / 86400000));
+
+  const contextPayload = {
+    bookingId: booking._id.toString(),
+    ownerName: owner?.name || 'Space Owner',
+    ownerEmail: owner?.email || '',
+    ownerPhone: owner?.phone || '',
+    brandName: brand?.name || 'Brand Renter',
+    brandEmail: brand?.email || '',
+    brandPhone: brand?.phone || '',
+    spaceTitle: listing?.title || 'Storage Space',
+    spaceAddress: listing?.address || '',
+    area: listing?.area || '',
+    areaSqFt: booking.areaRequested,
+    startDate: startStr,
+    endDate: endStr,
+    durationDays: days,
+    rentAmountBDT: booking.rentAmount,
+    depositAmountBDT: booking.depositAmount,
+    pricingUnit: listing?.pricingUnit || 'per_month',
+    goodsType: booking.goodsType || 'General dry e-commerce goods',
+    allowedGoods: listing?.allowedGoods || [],
+    prohibitedGoods: listing?.prohibitedGoods || ['Flammables', 'Perishables', 'Illegal items'],
+    houseRules: listing?.houseRules || '',
+    accessHours: listing?.accessHours || '',
+    languageMode,
+  };
+
+  const prompt = [
+    'You are drafting a clear, balanced B2B micro-warehousing rental agreement for ZipCrib in Dhaka, Bangladesh.',
+    'Use ONLY the exact party names, address, area, dates, BDT amounts, and goods lists provided below. Never invent new fees or parties.',
+    `Booking data: ${JSON.stringify(contextPayload)}`,
+    'Include sections covering: (1) Parties & Premises, (2) Storage Term & Access Hours, (3) Rent & Refundable Security Deposit, (4) Allowed & Prohibited Goods, (5) Inventory Handover, Liability & Damage Inspection, (6) Termination & Notice, (7) Working Record Disclaimer (legal stamping or notarization remains the parties responsibility).',
+    'Return ONLY valid JSON matching this exact shape:',
+    '{',
+    '  "titleEn": "ZipCrib Storage Space Rental Agreement",',
+    '  "titleBn": "জিপক্রিব স্টোরেজ স্পেস ভাড়ার চুক্তিপত্র",',
+    '  "contentEn": "Full multi-section English agreement text with numbered clauses using \\n\\n between sections.",',
+    '  "contentBn": "Complete, natural Bangla (বাংলা) translation of the full multi-section agreement using \\n\\n between sections.",',
+    '  "liabilityClause": "1-2 sentence concise liability summary",',
+    '  "terminationNoticeDays": 15',
+    '}',
+  ].join('\n');
+
+  const raw = await callGeminiJson({ contents: prompt, rateKey });
+  return {
+    titleEn: String(raw.titleEn || 'ZipCrib Storage Space Rental Agreement').trim(),
+    titleBn: String(raw.titleBn || 'জিপক্রিব স্টোরেজ স্পেস ভাড়ার চুক্তিপত্র').trim(),
+    contentEn: String(raw.contentEn || '').trim(),
+    contentBn: String(raw.contentBn || '').trim(),
+    liabilityClause: String(raw.liabilityClause || '').trim(),
+    terminationNoticeDays: Math.max(1, Math.round(Number(raw.terminationNoticeDays) || 15)),
+  };
+}
+
+/**
+ * Feature 3.8 — Summarize a booking dispute incident (EN & BN), classify its
+ * severity, and propose concrete resolution steps for Admin review.
+ */
+async function triageDispute({ incident, booking, preferredLanguage = 'en', rateKey }) {
+  const prompt = [
+    'You are a dispute triage specialist for ZipCrib micro-warehousing in Dhaka, Bangladesh.',
+    'Analyze this reported booking incident and classify severity accurately:',
+    '- critical: active theft, fire/water damage destroying stock, unauthorized lockout, or safety hazard',
+    '- high: significant missing inventory, physical property damage, deposit dispute, or repeated access denial',
+    '- medium: minor carton damage, delayed handover, billing discrepancy, or communication breakdown',
+    '- low: minor schedule friction or routine clarification request',
+    `Booking context: listing="${booking?.listing?.title || ''}", area="${booking?.listing?.area || ''}", rentBDT=${booking?.rentAmount || 0}, depositBDT=${booking?.depositAmount || 0}.`,
+    `Incident category: ${incident.category}`,
+    `Incident title: ${incident.title}`,
+    `Incident description: """${incident.description}"""`,
+    `Photos attached: ${(incident.photos || []).length}`,
+    `Preferred language: ${preferredLanguage}`,
+    'Return ONLY valid JSON matching this exact shape:',
+    '{',
+    '  "summaryEn": "2-sentence neutral executive summary of the dispute in English.",',
+    '  "summaryBn": "2-sentence neutral executive summary in natural Bangla (বাংলা).",',
+    '  "severity": "low|medium|high|critical",',
+    '  "suggestedSteps": [',
+    '    "Concrete step 1 for admin/parties",',
+    '    "Concrete step 2",',
+    '    "Concrete step 3"',
+    '  ]',
+    '}',
+  ].join('\n');
+
+  const raw = await callGeminiJson({ contents: prompt, rateKey });
+  const allowedSeverity = new Set(['low', 'medium', 'high', 'critical']);
+
+  return {
+    summaryEn: String(raw.summaryEn || '').trim(),
+    summaryBn: String(raw.summaryBn || '').trim(),
+    severity: allowedSeverity.has(String(raw.severity).toLowerCase())
+      ? String(raw.severity).toLowerCase()
+      : 'medium',
+    suggestedSteps: Array.isArray(raw.suggestedSteps)
+      ? raw.suggestedSteps.map((s) => String(s).trim()).filter(Boolean).slice(0, 5)
+      : [],
+  };
+}
+
 module.exports = {
   analyzeSpacePhotos,
   extractMatchmakerIntent,
   explainSpaceMatches,
   analyzeReview,
+  generateBilingualAgreement,
+  triageDispute,
 };
