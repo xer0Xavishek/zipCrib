@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuthOptional } from '../context/AuthContext';
 
@@ -19,6 +19,25 @@ export default function PublicLayout({ user: userProp, onLogout: onLogoutProp, c
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onOutside = (e) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const onEsc = (e) => {
+      if (e.key === 'Escape') setAccountMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [accountMenuOpen]);
 
   const user = userProp !== undefined ? userProp : auth?.user || null;
   const handleLogout = async () => {
@@ -79,7 +98,7 @@ export default function PublicLayout({ user: userProp, onLogout: onLogoutProp, c
           {/* Desktop Auth / Account Menu */}
           <div className="hidden md:flex items-center gap-3">
             {user ? (
-              <div className="relative">
+              <div className="relative" ref={accountMenuRef}>
                 <button
                   type="button"
                   onClick={() => setAccountMenuOpen((prev) => !prev)}
@@ -244,7 +263,7 @@ export default function PublicLayout({ user: userProp, onLogout: onLogoutProp, c
 
       {/* Footer */}
       <footer className="border-t border-surface-alt bg-surface-alt/50">
-        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
             <div>
               <span className="font-display text-xl font-semibold text-heading">ZipCrib</span>
@@ -286,7 +305,7 @@ export default function PublicLayout({ user: userProp, onLogout: onLogoutProp, c
               </ul>
             </div>
           </div>
-          <div className="mt-8 border-t border-surface-alt pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-body">
+          <div className="mt-6 border-t border-surface-alt pt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-body">
             <p>© {new Date().getFullYear()} ZipCrib. Built for Dhaka micro-logistics.</p>
             <p>Currency: BDT (৳)</p>
           </div>
