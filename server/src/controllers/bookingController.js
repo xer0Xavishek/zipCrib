@@ -3,7 +3,24 @@ const mongoose = require('mongoose');
 const Booking = require('../models/Booking');
 const { ALLOWED_BOOKING_TRANSITIONS } = require('../models/Booking');
 const Listing = require('../models/Listing');
+const User = require('../models/User');
 const { notify } = require('../services/notify');
+const { syncBookingCalendarEvents } = require('../services/calendar');
+
+function sanitizeSlotChoice(raw, fallbackDate, defStart, defEnd) {
+  if (!raw || typeof raw !== 'object') {
+    return { date: fallbackDate, startTime: defStart, endTime: defEnd };
+  }
+  const parsedDate = raw.date ? new Date(raw.date) : fallbackDate;
+  const date = Number.isNaN(parsedDate.getTime()) ? fallbackDate : parsedDate;
+  const startTime = typeof raw.startTime === 'string' && /^\d{2}:\d{2}$/.test(raw.startTime)
+    ? raw.startTime
+    : defStart;
+  const endTime = typeof raw.endTime === 'string' && /^\d{2}:\d{2}$/.test(raw.endTime)
+    ? raw.endTime
+    : defEnd;
+  return { date, startTime, endTime };
+}
 
 const PLATFORM_FEE_RATE = 0.05; // 5% platform fee
 
@@ -109,7 +126,16 @@ async function assertCapacityAvailable({
  * POST /api/bookings — Brand submits a booking request.
  */
 async function createBooking(req, res) {
-  const { listingId, startDate: startRaw, endDate: endRaw, areaRequested, goodsType = '', notes = '' } = req.body;
+  const {
+    listingId,
+    startDate: startRaw,
+    endDate: endRaw,
+    areaRequested,
+    goodsType = '',
+    notes = '',
+    handoverSlot,
+    pickupSlot,
+  } = req.body;
 
   const startDate = new Date(startRaw);
   const endDate = new Date(endRaw);
@@ -196,6 +222,8 @@ async function createBooking(req, res) {
       platformFee,
       paymentStatus: 'unpaid',
       notes: String(notes || '').trim(),
+      handoverSlot: sanitizeSlotChoice(handoverSlot, startDate, '10:00', '11:00'),
+      pickupSlot: sanitizeSlotChoice(pickupSlot, endDate, '15:00', '16:00'),
       statusHistory: [{ status: 'requested', by: req.user._id, note: 'Booking requested' }],
     });
 
@@ -346,6 +374,19 @@ async function approveBooking(req, res) {
     return { booking, listing };
   });
 
+  const [ownerDoc, brandDoc] = await Promise.all([
+    User.findById(updated.booking.owner).select('name email'),
+    User.findById(updated.booking.brand).select('name email'),
+  ]);
+
+  const calendarResult = await syncBookingCalendarEvents(updated.booking, updated.listing, {
+    owner: ownerDoc,
+    brand: brandDoc,
+  }).catch((err) => {
+    console.warn('Calendar sync on approve failed:', err.message);
+    return { ownerSynced: false, brandSynced: false };
+  });
+
   await notify({
     userId: updated.booking.brand,
     type: 'booking_approved',
@@ -357,7 +398,7 @@ async function approveBooking(req, res) {
 
   return res.json({
     success: true,
-    data: { booking: updated.booking },
+    data: { booking: updated.booking, calendarSync: calendarResult },
     message: 'Booking approved',
   });
 }

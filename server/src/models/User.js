@@ -108,6 +108,7 @@ userSchema.methods.toSafeObject = function toSafeObject() {
     isSuspended: this.isSuspended,
     hasPassword: Boolean(this.passwordHash),
     googleLinked: Boolean(this.googleId),
+    calendarConnected: Boolean(this.googleCalendarTokens?.accessToken),
     createdAt: this.createdAt,
   };
 };
