@@ -1,44 +1,39 @@
-import { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthOptional } from '../context/AuthContext';
+import { getNotificationsApi } from '../api/notifications';
 
 const DEFAULT_NAV_BY_ROLE = {
   brand: [
     { to: '/brand/bookings', label: 'Bookings' },
-    { to: '/brand/wishlist', label: 'Wishlist' },
+    { to: '/brand/wishlist', label: 'Wishlist & Compare' },
     { to: '/brand/saved-searches', label: 'Saved Searches' },
     { to: '/brand/courier-estimator', label: 'Courier Estimator' },
-    { to: '/notifications', label: 'Notifications' },
+    { to: '/notifications', label: 'Notifications', showUnread: true },
   ],
   owner: [
     { to: '/owner/spaces', label: 'My Spaces' },
     { to: '/owner/bookings', label: 'Booking Requests' },
     { to: '/owner/calendar', label: 'Slots & Calendar' },
     { to: '/owner/earnings', label: 'Earnings' },
-    { to: '/notifications', label: 'Notifications' },
+    { to: '/notifications', label: 'Notifications', showUnread: true },
   ],
   admin: [
-    { to: '/admin/users', label: 'Users & Listings' },
+    { to: '/admin/users', label: 'Users' },
+    { to: '/admin/listings', label: 'Listings' },
     { to: '/admin/couriers', label: 'Couriers' },
     { to: '/admin/reviews', label: 'Review Queue' },
     { to: '/admin/disputes', label: 'Dispute Queue' },
+    { to: '/notifications', label: 'Notifications', showUnread: true },
   ],
 };
 
 /**
- * DashboardLayout — authenticated shell for Brand, Space Owner, and Admin pages.
+ * DashboardLayout — viewport-locked authenticated workspace shell.
  *
- * Desktop: persistent left sidebar.
- * Mobile: compact top bar + sticky bottom nav for primary links + slide-over
- * drawer so all navigation items stay reachable on narrow screens.
- *
- * @param {object} props
- * @param {'brand'|'owner'|'admin'} [props.role='brand'] - Selects default navigation links.
- * @param {Array<{to: string, label: string, icon?: React.ReactNode}>} [props.navItems] - Custom link list.
- * @param {object|null} [props.user=null] - Current user ({ name, role, email }).
- * @param {() => void} [props.onLogout] - Optional logout handler.
- * @param {string} [props.title] - Optional current view heading in the top bar.
- * @param {React.ReactNode} props.children - Dashboard page content.
+ * Desktop: fixed full-height left sidebar + pinned top bar + independently
+ * scrollable main viewport so navigation never scrolls out of view.
+ * Mobile: compact sticky top bar + sticky bottom bar + slide-over drawer.
  */
 export default function DashboardLayout({
   role = 'brand',
@@ -50,12 +45,27 @@ export default function DashboardLayout({
 }) {
   const auth = useAuthOptional();
   const navigate = useNavigate();
+  const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   const user = userProp !== undefined ? userProp : auth?.user || null;
   const effectiveRole = user?.role || role;
   const links = navItems || DEFAULT_NAV_BY_ROLE[effectiveRole] || DEFAULT_NAV_BY_ROLE.brand;
   const mobileBottomLinks = links.slice(0, 4);
+
+  useEffect(() => {
+    let active = true;
+    if (!auth?.user) return;
+    getNotificationsApi({ limit: 1 })
+      .then((res) => {
+        if (active) setUnreadCount(res.data?.unreadCount || 0);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [auth?.user, location.pathname]);
 
   const canLogout = Boolean(onLogoutProp || auth?.logout);
   const handleLogout = async () => {
@@ -70,7 +80,7 @@ export default function DashboardLayout({
   };
 
   const linkClass = ({ isActive }) =>
-    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
+    `flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
       isActive
         ? 'bg-sage-tint text-heading'
         : 'text-body hover:bg-surface-alt/60 hover:text-heading'
@@ -80,20 +90,27 @@ export default function DashboardLayout({
     <nav aria-label="Dashboard navigation" className="flex flex-col gap-1">
       {links.map((item) => (
         <NavLink key={item.to} to={item.to} onClick={onSelect} className={linkClass}>
-          {item.icon || (
-            <span className="h-1.5 w-1.5 rounded-full bg-sage-fill" aria-hidden="true" />
+          <span className="flex items-center gap-2.5 min-w-0">
+            {item.icon || (
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sage-fill" aria-hidden="true" />
+            )}
+            <span className="truncate">{item.label}</span>
+          </span>
+          {item.showUnread && unreadCount > 0 && (
+            <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
           )}
-          <span>{item.label}</span>
         </NavLink>
       ))}
     </nav>
   );
 
   return (
-    <div className="min-h-screen flex bg-bg text-body">
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:shrink-0 border-r border-surface-alt bg-white">
-        <div className="flex h-16 items-center justify-between border-b border-surface-alt px-5">
+    <div className="min-h-screen md:h-screen md:overflow-hidden flex bg-bg text-body">
+      {/* Desktop Fixed Sidebar */}
+      <aside className="hidden md:flex md:w-64 md:h-full md:flex-col md:shrink-0 border-r border-surface-alt bg-white overflow-hidden">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-surface-alt px-5">
           <Link to="/" className="font-display text-2xl font-semibold text-heading">
             ZipCrib
           </Link>
@@ -102,10 +119,10 @@ export default function DashboardLayout({
           </span>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4">{renderNavLinks()}</div>
+        <div className="flex-1 overflow-y-auto p-3.5">{renderNavLinks()}</div>
 
-        {/* Footer area in sidebar */}
-        <div className="border-t border-surface-alt p-4 space-y-2">
+        {/* Pinned Sidebar Footer */}
+        <div className="shrink-0 border-t border-surface-alt p-3.5 space-y-1.5">
           {user && (
             <div className="px-2 py-1">
               <p className="truncate text-sm font-medium text-heading">{user.name}</p>
@@ -114,13 +131,13 @@ export default function DashboardLayout({
           )}
           <Link
             to="/profile"
-            className="block rounded-lg px-3 py-2 text-sm text-body hover:bg-surface-alt/60 hover:text-heading"
+            className="block rounded-lg px-3 py-1.5 text-sm text-body hover:bg-surface-alt/60 hover:text-heading"
           >
             Profile settings
           </Link>
           <Link
             to="/explore"
-            className="block rounded-lg px-3 py-2 text-sm text-body hover:bg-surface-alt/60 hover:text-heading"
+            className="block rounded-lg px-3 py-1.5 text-sm text-body hover:bg-surface-alt/60 hover:text-heading"
           >
             Explore public spaces
           </Link>
@@ -128,7 +145,7 @@ export default function DashboardLayout({
             <button
               type="button"
               onClick={handleLogout}
-              className="w-full text-left rounded-lg px-3 py-2 text-sm font-medium text-error hover:bg-error/10 transition-colors duration-150"
+              className="w-full text-left rounded-lg px-3 py-1.5 text-sm font-medium text-error hover:bg-error/10 transition-colors duration-150"
             >
               Log out
             </button>
@@ -137,10 +154,10 @@ export default function DashboardLayout({
       </aside>
 
       {/* Main Column */}
-      <div className="flex flex-1 flex-col min-w-0">
-        {/* Top bar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-surface-alt bg-bg/95 px-4 sm:px-6 backdrop-blur-sm">
-          <div className="flex items-center gap-3">
+      <div className="flex flex-1 flex-col min-w-0 md:h-full md:overflow-hidden">
+        {/* Pinned Top Bar */}
+        <header className="sticky md:static top-0 z-30 shrink-0 flex h-14 items-center justify-between border-b border-surface-alt bg-bg/95 px-4 sm:px-6 backdrop-blur-sm">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -158,14 +175,16 @@ export default function DashboardLayout({
 
           <Link
             to="/explore"
-            className="hidden sm:inline-flex text-xs font-medium text-primary hover:text-primary-hover"
+            className="hidden sm:inline-flex shrink-0 text-xs font-medium text-primary hover:text-primary-hover"
           >
             ← Back to Explore
           </Link>
         </header>
 
-        {/* Page body (extra bottom padding on mobile for sticky bottom bar) */}
-        <main className="flex-1 p-4 pb-24 sm:p-6 md:pb-8">{children}</main>
+        {/* Scrollable Workspace Content */}
+        <main className="flex-1 md:overflow-y-auto p-4 pb-24 sm:p-5 md:pb-6">
+          <div className="mx-auto max-w-6xl">{children}</div>
+        </main>
       </div>
 
       {/* Mobile Slide-Over Drawer */}
