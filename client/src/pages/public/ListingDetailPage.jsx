@@ -9,10 +9,13 @@ import {
   Spinner,
   StarRating,
   TrustScoreRadar,
+  useToast,
 } from '../../components';
 import BookingRequestCard from '../../components/BookingRequestCard';
 import { getListingByIdApi } from '../../api/listings';
 import { getListingReviewsApi } from '../../api/reviews';
+import { getWishlistApi, toggleWishlistApi } from '../../api/wishlist';
+import { useAuth } from '../../context/AuthContext';
 import PublicLayout from '../../layouts/PublicLayout';
 
 const UNIT_LABELS = {
@@ -28,11 +31,35 @@ const UNIT_LABELS = {
  */
 export default function ListingDetailPage() {
   const { id } = useParams();
+  const { user } = useAuth();
+  const toast = useToast();
   const [listing, setListing] = useState(null);
   const [trustData, setTrustData] = useState(null);
   const [reviews, setReviews] = useState([]);
+  const [savedInWishlist, setSavedInWishlist] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (!user || !id) return;
+    getWishlistApi()
+      .then((res) => setSavedInWishlist((res.data?.listingIds || []).includes(id)))
+      .catch(() => { });
+  }, [id, user]);
+
+  const handleToggleWishlist = async () => {
+    if (!user) {
+      toast.info('Please sign in to save listings to your wishlist.');
+      return;
+    }
+    try {
+      const res = await toggleWishlistApi(id);
+      setSavedInWishlist(Boolean(res.data?.saved));
+      toast.success(res.data?.saved ? 'Saved to wishlist' : 'Removed from wishlist');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Wishlist update failed');
+    }
+  };
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
 
   useEffect(() => {
@@ -96,7 +123,7 @@ export default function ListingDetailPage() {
 
   return (
     <PublicLayout>
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+      <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6 lg:px-8 space-y-6">
         {/* Breadcrumb + title */}
         <div className="space-y-2">
           <Link to="/explore" className="text-xs font-medium text-primary hover:underline">
@@ -120,7 +147,7 @@ export default function ListingDetailPage() {
 
         {/* Photo gallery */}
         <div className="space-y-3">
-          <div className="aspect-[16/9] max-h-[440px] w-full overflow-hidden rounded-card border border-surface-alt bg-surface-alt/50">
+          <div className="aspect-[16/9] max-h-[380px] w-full overflow-hidden rounded-card border border-surface-alt bg-surface-alt/50">
             {mainPhoto ? (
               <img
                 src={mainPhoto}
@@ -141,11 +168,10 @@ export default function ListingDetailPage() {
                   key={photo.url}
                   type="button"
                   onClick={() => setActivePhotoIdx(idx)}
-                  className={`h-16 w-24 shrink-0 overflow-hidden rounded-lg border-2 transition-all ${
-                    idx === activePhotoIdx
+                  className={`h-16 w-24 shrink-0 overflow-hidden rounded-lg border-2 transition-all ${idx === activePhotoIdx
                       ? 'border-primary'
                       : 'border-surface-alt opacity-75 hover:opacity-100'
-                  }`}
+                    }`}
                 >
                   <img
                     src={photo.url}
@@ -302,8 +328,8 @@ export default function ListingDetailPage() {
                           flag.severity === 'high'
                             ? 'error'
                             : flag.severity === 'medium'
-                            ? 'highlight'
-                            : 'sage'
+                              ? 'highlight'
+                              : 'sage'
                         }
                         className="capitalize shrink-0"
                       >
@@ -381,8 +407,18 @@ export default function ListingDetailPage() {
           </div>
 
           {/* Right sticky booking card (Member 3 Tabassum) */}
-          <div className="lg:col-span-5 lg:sticky lg:top-24">
+          <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
             <BookingRequestCard listing={listing} />
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="outline" size="sm" onClick={handleToggleWishlist}>
+                {savedInWishlist ? '♥ Saved in Wishlist' : '♡ Save to Wishlist'}
+              </Button>
+              <Link to={`/brand/courier-estimator?listingId=${listing._id}`} className="block">
+                <Button variant="outline" size="sm" className="w-full">
+                  Courier Cost Estimator
+                </Button>
+              </Link>
+            </div>
           </div>
         </div>
       </div>

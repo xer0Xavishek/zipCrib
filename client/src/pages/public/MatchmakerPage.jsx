@@ -95,7 +95,7 @@ export default function MatchmakerPage() {
 
   return (
     <PublicLayout>
-      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 space-y-8">
+      <div className="mx-auto max-w-6xl px-4 py-7 sm:px-6 lg:px-8 space-y-6">
         {/* Hero header + form */}
         <Card className="space-y-5 bg-white">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -249,7 +249,8 @@ export default function MatchmakerPage() {
                 {matches.map(({ listing, matchScore, whyItFitsEn, whyItFitsBn }) => (
                   <Card
                     key={listing._id}
-                    className="flex flex-col justify-between gap-4 overflow-hidden p-0"
+                    padding="none"
+                    className="flex h-full flex-col justify-between gap-4 overflow-hidden"
                   >
                     <div>
                       <Link to={`/listings/${listing._id}`} className="block relative aspect-[16/10] bg-surface-alt/60">

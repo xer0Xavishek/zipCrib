@@ -7,6 +7,7 @@ import {
   EmptyState,
   Input,
   MapView,
+  Modal,
   Pagination,
   Select,
   Spinner,
@@ -15,6 +16,12 @@ import {
 } from '../../components';
 import { searchPlacesApi } from '../../api/geo';
 import { searchListingsApi } from '../../api/listings';
+import {
+  createSavedSearchApi,
+  getWishlistApi,
+  toggleWishlistApi,
+} from '../../api/wishlist';
+import { useAuth } from '../../context/AuthContext';
 import { DHAKA_CENTER } from '../../utils/leafletSetup';
 import PublicLayout from '../../layouts/PublicLayout';
 
@@ -44,8 +51,95 @@ function approxRadiusKm(center, bounds) {
  * All filters stay synced with the URL query string.
  */
 export default function ExplorePage() {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
+  const [heartedIds, setHeartedIds] = useState(() => new Set());
+  const [compareIds, setCompareIds] = useState([]);
+  const [savingSearch, setSavingSearch] = useState(false);
+  const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [saveSearchName, setSaveSearchName] = useState('');
+
+  useEffect(() => {
+    if (!user) {
+      setHeartedIds(new Set());
+      return;
+    }
+    getWishlistApi()
+      .then((res) => setHeartedIds(new Set(res.data?.listingIds || [])))
+      .catch(() => {});
+  }, [user]);
+
+  const handleToggleWishlist = async (e, id) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!user) {
+      toast.info('Sign in to save spaces to your wishlist.');
+      return;
+    }
+    setHeartedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    try {
+      const res = await toggleWishlistApi(id);
+      toast.success(res.data?.saved ? 'Saved to wishlist' : 'Removed from wishlist');
+    } catch {
+      // ignore error
+    }
+  };
+
+  const handleToggleCompare = (id) => {
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 3) {
+        toast.info('Select up to 3 listings to compare');
+        return prev;
+      }
+      return [...prev, id];
+    });
+  };
+
+  const openSaveSearchModal = () => {
+    if (!user) {
+      toast.info('Sign in as a Brand to save search alerts.');
+      return;
+    }
+    const defaultName =
+      [area || q || 'Dhaka', goods, minSize && `${minSize}+ sqft`].filter(Boolean).join(' · ') ||
+      'Custom Space Alert';
+    setSaveSearchName(defaultName);
+    setSaveModalOpen(true);
+  };
+
+  const handleSaveCurrentSearch = async (e) => {
+    e.preventDefault();
+    if (!saveSearchName.trim()) return;
+    setSavingSearch(true);
+    try {
+      await createSavedSearchApi({
+        name: saveSearchName.trim(),
+        filters: {
+          area: area || q,
+          minPrice: minPrice ? Number(minPrice) : null,
+          maxPrice: maxPrice ? Number(maxPrice) : null,
+          minSize: minSize ? Number(minSize) : null,
+          goods,
+          pricingUnit,
+          returnsFriendly,
+        },
+        alertsEnabled: true,
+      });
+      setSaveModalOpen(false);
+      toast.success('Search saved! You will get an alert when matching spaces publish.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not save search');
+    } finally {
+      setSavingSearch(false);
+    }
+  };
 
   // Read filters from URL query string (supporting HomePage's minSqFt alias)
   const q = searchParams.get('q') || '';
@@ -447,11 +541,37 @@ export default function ExplorePage() {
                   <span>Returns-friendly only</span>
                 </label>
 
-                <Button type="button" size="sm" variant="ghost" onClick={handleResetFilters}>
-                  Clear filters
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={openSaveSearchModal}
+                  >
+                    Save Search Alert
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={handleResetFilters}>
+                    Clear filters
+                  </Button>
+                </div>
               </div>
             </Card>
+
+            {compareIds.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-sage-tint/50 px-4 py-2.5 text-sm">
+                <span className="font-medium text-heading">
+                  {compareIds.length}/3 spaces selected to compare
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="ghost" onClick={() => setCompareIds([])}>
+                    Clear
+                  </Button>
+                  <Link to={`/brand/wishlist?compare=${compareIds.join(',')}`}>
+                    <Button size="sm">Compare Now</Button>
+                  </Link>
+                </div>
+              </div>
+            )}
 
             {/* Results grid */}
             {loading ? (
@@ -493,7 +613,7 @@ export default function ExplorePage() {
                       hoverable
                       onMouseEnter={() => setHoveredId(item._id)}
                       onMouseLeave={() => setHoveredId(null)}
-                      className={`overflow-hidden flex flex-col ${
+                      className={`overflow-hidden flex h-full flex-col ${
                         isHighlighted ? 'border-primary ring-2 ring-primary/30' : ''
                       }`}
                     >
@@ -510,7 +630,7 @@ export default function ExplorePage() {
                             No photo
                           </div>
                         )}
-                        <div className="absolute top-3 left-3 flex gap-1.5">
+                        <div className="absolute top-3 left-3 pr-3 flex flex-wrap gap-1.5">
                           <Badge variant="sage">{item.area}</Badge>
                           {item.returnsFriendly && (
                             <Badge variant="highlight">Returns-friendly</Badge>
@@ -544,6 +664,25 @@ export default function ExplorePage() {
                             </span>
                           </p>
                           <StarRating value={item.trustScore || 0} showValue size="sm" />
+                        </div>
+
+                        <div className="flex items-center justify-between border-t border-surface-alt/70 pt-2 text-xs">
+                          <label className="inline-flex items-center gap-1.5 text-body cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={compareIds.includes(item._id)}
+                              onChange={() => handleToggleCompare(item._id)}
+                              className="rounded border-surface-alt text-primary"
+                            />
+                            Compare
+                          </label>
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleWishlist(e, item._id)}
+                            className="font-medium text-primary hover:underline"
+                          >
+                            {heartedIds.has(item._id) ? '♥ Saved' : '♡ Save'}
+                          </button>
                         </div>
                       </div>
                     </Card>
@@ -590,12 +729,41 @@ export default function ExplorePage() {
                   }
                   setPendingBounds(view);
                 }}
-                className="h-[460px] lg:h-[calc(100vh-6.5rem)]"
+                className="h-[460px] lg:h-[calc(100vh-5.5rem)]"
               />
             </div>
           </div>
         </div>
       </div>
+
+      <Modal
+        isOpen={saveModalOpen}
+        onClose={() => setSaveModalOpen(false)}
+        title="Save Search Alert"
+      >
+        <form onSubmit={handleSaveCurrentSearch} className="space-y-4">
+          <p className="text-xs text-body">
+            Get notified in-app and by email whenever a new space matches these filters.
+          </p>
+          <Input
+            label="Alert Name"
+            required
+            minLength={2}
+            maxLength={100}
+            value={saveSearchName}
+            onChange={(e) => setSaveSearchName(e.target.value)}
+            placeholder="e.g. Mirpur 150+ sqft Apparel"
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setSaveModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={savingSearch}>
+              Save Alert
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </PublicLayout>
   );
 }

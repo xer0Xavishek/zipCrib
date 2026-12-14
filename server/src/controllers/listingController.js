@@ -4,6 +4,7 @@ const Listing = require('../models/Listing');
 const Booking = require('../models/Booking');
 const { JWT_SECRET } = require('../config/env');
 const { uploadImage, deleteImage } = require('../services/cloudinary');
+const { checkSavedSearchAlerts } = require('../services/savedSearchAlerts');
 
 const MANDATORY_PROHIBITED = ['Flammables', 'Perishables', 'Illegal items'];
 const MAX_PHOTOS = 8;
@@ -274,6 +275,12 @@ async function createListing(req, res) {
     status: targetStatus,
   });
 
+  if (targetStatus === 'published') {
+    checkSavedSearchAlerts(listing).catch((err) =>
+      console.warn('SavedSearch alert check failed:', err.message)
+    );
+  }
+
   return res.status(201).json({
     success: true,
     data: { listing },
@@ -418,6 +425,12 @@ async function updateListing(req, res) {
   }
 
   await listing.save();
+
+  if (nextStatus === 'published') {
+    checkSavedSearchAlerts(listing).catch((err) =>
+      console.warn('SavedSearch alert check failed:', err.message)
+    );
+  }
 
   return res.json({
     success: true,
