@@ -20,7 +20,16 @@ import QrReceiptPage from './pages/public/QrReceiptPage';
 import AdminUsersPage from './pages/admin/AdminUsersPage';
 import AdminListingsPage from './pages/admin/AdminListingsPage';
 import AdminReviewsPage from './pages/admin/AdminReviewsPage';
-import AdminPlaceholderPage from './pages/admin/AdminPlaceholderPage';
+import AdminCouriersPage from './pages/admin/AdminCouriersPage';
+import AdminDisputesPage from './pages/admin/AdminDisputesPage';
+import OwnerCalendarPage from './pages/owner/OwnerCalendarPage';
+import OwnerEarningsPage from './pages/owner/OwnerEarningsPage';
+import CourierEstimatorPage from './pages/brand/CourierEstimatorPage';
+import WishlistComparePage from './pages/brand/WishlistComparePage';
+import SavedSearchesPage from './pages/brand/SavedSearchesPage';
+import NotificationsPage from './pages/public/NotificationsPage';
+import AgreementPrintPage from './pages/public/AgreementPrintPage';
+import InvoicePrintPage from './pages/public/InvoicePrintPage';
 
 // Lazy-load Styleguide only in development so it is excluded from production bundles.
 const Styleguide = import.meta.env.DEV
@@ -63,6 +72,30 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="/brand/wishlist"
+              element={
+                <ProtectedRoute roles={['brand', 'owner', 'admin']}>
+                  <WishlistComparePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/brand/saved-searches"
+              element={
+                <ProtectedRoute roles={['brand']}>
+                  <SavedSearchesPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/brand/courier-estimator"
+              element={
+                <ProtectedRoute roles={['brand', 'owner', 'admin']}>
+                  <CourierEstimatorPage />
+                </ProtectedRoute>
+              }
+            />
 
             {/* ── Owner Workspace (owner role only) ────────────────────── */}
             <Route
@@ -86,6 +119,22 @@ export default function App() {
               element={
                 <ProtectedRoute roles={['owner']}>
                   <OwnerRequestsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/owner/calendar"
+              element={
+                <ProtectedRoute roles={['owner']}>
+                  <OwnerCalendarPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/owner/earnings"
+              element={
+                <ProtectedRoute roles={['owner']}>
+                  <OwnerEarningsPage />
                 </ProtectedRoute>
               }
             />
@@ -115,6 +164,30 @@ export default function App() {
               element={
                 <ProtectedRoute roles={['brand', 'owner', 'admin']}>
                   <BookingDetailPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/bookings/:id/agreement/print"
+              element={
+                <ProtectedRoute roles={['brand', 'owner', 'admin']}>
+                  <AgreementPrintPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/invoices/:id/print"
+              element={
+                <ProtectedRoute roles={['brand', 'owner', 'admin']}>
+                  <InvoicePrintPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/notifications"
+              element={
+                <ProtectedRoute>
+                  <NotificationsPage />
                 </ProtectedRoute>
               }
             />
@@ -156,11 +229,7 @@ export default function App() {
               path="/admin/couriers"
               element={
                 <ProtectedRoute roles={['admin']}>
-                  <AdminPlaceholderPage
-                    title="Courier Coverage Table"
-                    owner="Zubair"
-                    description="Feature 3.3 — Admin-maintained courier coverage areas and rate tables will be built here."
-                  />
+                  <AdminCouriersPage />
                 </ProtectedRoute>
               }
             />
@@ -176,11 +245,7 @@ export default function App() {
               path="/admin/disputes"
               element={
                 <ProtectedRoute roles={['admin']}>
-                  <AdminPlaceholderPage
-                    title="Dispute Triage Queue"
-                    owner="Avishek"
-                    description="Feature 3.8 — Severity-sorted incidents with AI summaries and evidence will be resolved here."
-                  />
+                  <AdminDisputesPage />
                 </ProtectedRoute>
               }
             />

@@ -12,6 +12,8 @@ import {
 } from '../../components';
 import InventoryTab from '../../components/InventoryTab';
 import PaymentsTab from '../../components/PaymentsTab';
+import AgreementTab from '../../components/AgreementTab';
+import BookingChatTab from '../../components/BookingChatTab';
 import ReviewSection from '../../components/ReviewSection';
 import {
   activateBookingApi,
@@ -126,7 +128,7 @@ export default function BookingDetailPage() {
 
   return (
     <DashboardLayout role={user?.role || 'brand'} title={booking.listing?.title || 'Booking'}>
-      <div className="mx-auto max-w-5xl space-y-6">
+      <div className="space-y-5">
         <Link
           to={isOwner ? '/owner/bookings' : '/brand/bookings'}
           className="text-xs font-medium text-primary hover:underline"
@@ -289,23 +291,13 @@ export default function BookingDetailPage() {
 
         {activeTab === 'inventory' && <InventoryTab booking={booking} />}
 
-        {activeTab === 'chat' && (
-          <EmptyState
-            title="Booking Chat & Disputes — Ready for Avishek (Feature 3.8)"
-            description="Persisted booking thread messages, image attachments, and AI dispute triage will render here."
-          />
-        )}
+        {activeTab === 'chat' && <BookingChatTab booking={booking} />}
 
         {activeTab === 'invoices' && (
           <PaymentsTab booking={booking} onPaymentChange={loadBooking} />
         )}
 
-        {activeTab === 'agreement' && (
-          <EmptyState
-            title="Bilingual AI Rental Agreement — Ready for Tabassum (Feature 3.5)"
-            description="English/Bangla agreement preview, acceptance hashes, and PDF download will render here."
-          />
-        )}
+        {activeTab === 'agreement' && <AgreementTab booking={booking} />}
       </div>
 
       <Modal

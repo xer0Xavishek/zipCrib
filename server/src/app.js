@@ -63,6 +63,15 @@ app.use('/api/reviews',         require('./routes/reviews'));
 app.use('/api/seasonal-events', require('./routes/seasonalEvents'));
 app.use('/api/couriers',        require('./routes/couriers'));
 app.use('/api/geo',             require('./routes/geo'));
+app.use('/api/calendar',        require('./routes/calendar'));
+app.use('/api/earnings',        require('./routes/earnings'));
+app.use('/api/wishlist',        require('./routes/wishlist'));
+app.use('/api/saved-searches',  require('./routes/savedSearches'));
+app.use('/api/agreements',      require('./routes/agreements'));
+app.use('/api/invoices',        require('./routes/invoices'));
+app.use('/api/notifications',   require('./routes/notifications'));
+app.use('/api/disputes',        require('./routes/disputes'));
+app.use('/api/cron',            require('./routes/cron'));
 
 // ── 404 for unknown /api paths ────────────────────────────────────────────────
 app.use('/api', (req, res) => {
