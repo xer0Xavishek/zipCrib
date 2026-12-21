@@ -139,6 +139,8 @@ async function syncBookingCalendarEvents(booking, listing, parties = {}) {
   const result = {
     ownerSynced: false,
     brandSynced: false,
+    ownerError: '',
+    brandError: '',
     skippedReason: '',
   };
 
@@ -207,6 +209,7 @@ async function syncBookingCalendarEvents(booking, listing, parties = {}) {
       result.ownerSynced = true;
     }
   } catch (err) {
+    result.ownerError = err.message;
     console.warn('Owner Google Calendar sync skipped:', err.message);
   }
 
@@ -227,6 +230,7 @@ async function syncBookingCalendarEvents(booking, listing, parties = {}) {
       result.brandSynced = true;
     }
   } catch (err) {
+    result.brandError = err.message;
     console.warn('Brand Google Calendar sync skipped:', err.message);
   }
 

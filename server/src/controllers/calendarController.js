@@ -4,7 +4,7 @@ const Booking = require('../models/Booking');
 const Listing = require('../models/Listing');
 const Slot = require('../models/Slot');
 const User = require('../models/User');
-const { CLIENT_URL, GOOGLE_CLIENT_ID, NODE_ENV } = require('../config/env');
+const { CLIENT_URL, GOOGLE_CLIENT_ID, JWT_SECRET, NODE_ENV } = require('../config/env');
 const {
   CALENDAR_SCOPE,
   exchangeCalendarCode,
@@ -15,6 +15,24 @@ const {
 const { notify } = require('../services/notify');
 
 const CAL_STATE_COOKIE = 'zipcrib_cal_state';
+
+function signOAuthState(payload) {
+  const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', JWT_SECRET).update(data).digest('base64url');
+  return `${data}.${sig}`;
+}
+
+function verifyOAuthState(rawState) {
+  const parts = String(rawState || '').split('.');
+  if (parts.length !== 2) return null;
+  const [data, sig] = parts;
+  const expected = crypto.createHmac('sha256', JWT_SECRET).update(data).digest('base64url');
+  if (sig.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  const parsed = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
+  if (!parsed?.userId || !parsed?.exp || Date.now() > parsed.exp) return null;
+  return parsed;
+}
 
 /**
  * GET /api/calendar/status — whether Google OAuth is configured & user connected calendar.
@@ -47,8 +65,12 @@ function connectGoogleCalendar(req, res) {
   }
 
   const nonce = crypto.randomBytes(16).toString('hex');
-  const statePayload = JSON.stringify({ nonce, userId: req.user._id.toString(), returnPath });
-  const encodedState = Buffer.from(statePayload).toString('base64url');
+  const encodedState = signOAuthState({
+    nonce,
+    userId: req.user._id.toString(),
+    returnPath,
+    exp: Date.now() + 10 * 60 * 1000,
+  });
 
   res.cookie(CAL_STATE_COOKIE, encodedState, {
     httpOnly: true,
@@ -80,16 +102,17 @@ async function googleCalendarCallback(req, res) {
   const cookieState = req.cookies?.[CAL_STATE_COOKIE];
   res.clearCookie(CAL_STATE_COOKIE, { path: '/' });
 
-  let parsed = { returnPath: '/owner/calendar' };
-  try {
-    if (state) parsed = JSON.parse(Buffer.from(String(state), 'base64url').toString('utf8'));
-  } catch {
-    return res.redirect(`${CLIENT_URL}/owner/calendar?calendar=error`);
-  }
+  const parsed = verifyOAuthState(state);
+  const backUrl = `${CLIENT_URL}${parsed?.returnPath || '/owner/calendar'}`;
 
-  const backUrl = `${CLIENT_URL}${parsed.returnPath || '/owner/calendar'}`;
-  if (error || !code || !state || state !== cookieState || !parsed.userId) {
-    return res.redirect(`${backUrl}?calendar=failed`);
+  if (error) {
+    return res.redirect(`${backUrl}?calendar=failed&reason=${encodeURIComponent(String(error))}`);
+  }
+  if (!code || !parsed?.userId) {
+    return res.redirect(`${backUrl}?calendar=failed&reason=${encodeURIComponent('Missing or expired OAuth state')}`);
+  }
+  if (cookieState && cookieState !== state) {
+    return res.redirect(`${backUrl}?calendar=failed&reason=${encodeURIComponent('OAuth cookie mismatch')}`);
   }
 
   try {
@@ -98,7 +121,7 @@ async function googleCalendarCallback(req, res) {
     return res.redirect(`${backUrl}?calendar=connected`);
   } catch (err) {
     console.warn('Calendar OAuth callback error:', err.message);
-    return res.redirect(`${backUrl}?calendar=failed`);
+    return res.redirect(`${backUrl}?calendar=failed&reason=${encodeURIComponent(err.message)}`);
   }
 }
 
@@ -335,13 +358,26 @@ async function syncBookingCalendarNow(req, res) {
     brand: booking.brand,
   });
 
+  if (!calendarSync.ownerSynced && !calendarSync.brandSynced) {
+    const firstErr = calendarSync.ownerError || calendarSync.brandError || calendarSync.skippedReason;
+    if (firstErr) {
+      return res.status(502).json({
+        success: false,
+        data: { booking, calendarSync },
+        message: firstErr,
+      });
+    }
+    return res.status(400).json({
+      success: false,
+      data: { booking, calendarSync },
+      message: 'Connect at least one party Google Calendar account first to sync events',
+    });
+  }
+
   return res.json({
     success: true,
     data: { booking, calendarSync },
-    message:
-      calendarSync.ownerSynced || calendarSync.brandSynced
-        ? 'Handover and pickup events synced to connected Google Calendar(s)'
-        : 'Connect at least one Google Calendar account first to sync events',
+    message: 'Handover and pickup events synced to connected Google Calendar(s)',
   });
 }
 

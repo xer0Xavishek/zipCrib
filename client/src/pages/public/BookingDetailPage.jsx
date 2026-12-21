@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   Badge,
@@ -99,13 +99,18 @@ export default function BookingDetailPage() {
     }
   }, [id, toast]);
 
+  const handledCalRef = useRef(false);
+
   useEffect(() => {
     const calFlag = searchParams.get('calendar');
-    if (calFlag) {
+    const calReason = searchParams.get('reason');
+    if (calFlag && !handledCalRef.current) {
+      handledCalRef.current = true;
       if (calFlag === 'connected') toast.success('Google Calendar connected! Click Sync Calendar Now to add events.');
-      else if (calFlag === 'failed') toast.error('Google Calendar connection failed.');
+      else if (calFlag === 'failed') toast.error(calReason ? `Google Calendar failed: ${calReason}` : 'Google Calendar connection failed.');
       const next = new URLSearchParams(searchParams);
       next.delete('calendar');
+      next.delete('reason');
       setSearchParams(next, { replace: true });
       refreshUser();
     }

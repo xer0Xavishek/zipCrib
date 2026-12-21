@@ -53,11 +53,13 @@ export default function BrandBookingsPage() {
 
   useEffect(() => {
     const calFlag = searchParams.get('calendar');
+    const calReason = searchParams.get('reason');
     if (calFlag) {
       if (calFlag === 'connected') toast.success('Google Calendar connected! Approved bookings will sync to your calendar.');
-      else if (calFlag === 'failed') toast.error('Google Calendar connection failed.');
+      else if (calFlag === 'failed') toast.error(calReason ? `Google Calendar failed: ${calReason}` : 'Google Calendar connection failed.');
       const next = new URLSearchParams(searchParams);
       next.delete('calendar');
+      next.delete('reason');
       setSearchParams(next, { replace: true });
       refreshUser();
     }

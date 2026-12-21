@@ -93,12 +93,14 @@ export default function OwnerCalendarPage() {
 
   useEffect(() => {
     const calFlag = searchParams.get('calendar');
+    const calReason = searchParams.get('reason');
     if (calFlag) {
       if (calFlag === 'connected') toast.success('Google Calendar connected! Approved bookings will auto-sync.');
       else if (calFlag === 'not_configured') toast.info('Google Calendar OAuth client keys are not configured on the server yet.');
-      else toast.error('Google Calendar connection was cancelled or failed.');
+      else toast.error(calReason ? `Google Calendar failed: ${calReason}` : 'Google Calendar connection was cancelled or failed.');
       const next = new URLSearchParams(searchParams);
       next.delete('calendar');
+      next.delete('reason');
       setSearchParams(next, { replace: true });
     }
     loadAll();
