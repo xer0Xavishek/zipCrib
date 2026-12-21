@@ -54,7 +54,7 @@ async function login(req, res) {
   const { email, password } = req.body;
 
   const user = await User.findOne({ email: email.toLowerCase().trim() }).select(
-    '+passwordHash'
+    '+passwordHash +googleCalendarTokens'
   );
   if (!user || !user.passwordHash) {
     return res.status(401).json({
@@ -270,7 +270,9 @@ async function googleCallback(req, res) {
     const signupRole = rolePart === 'owner' ? 'owner' : 'brand';
 
     // 3. Find existing user by googleId or email, otherwise create one
-    let user = await User.findOne({ $or: [{ googleId }, { email }] }).select('+passwordHash');
+    let user = await User.findOne({ $or: [{ googleId }, { email }] }).select(
+      '+passwordHash +googleCalendarTokens'
+    );
 
     if (user) {
       let dirty = false;

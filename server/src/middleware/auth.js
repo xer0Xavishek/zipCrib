@@ -17,7 +17,7 @@ async function requireAuth(req, res, next) {
     }
 
     const payload = jwt.verify(token, JWT_SECRET);
-    const user = await User.findById(payload.sub).select('+passwordHash');
+    const user = await User.findById(payload.sub).select('+passwordHash +googleCalendarTokens');
 
     if (!user) {
       return res.status(401).json({ success: false, message: 'User account not found' });
