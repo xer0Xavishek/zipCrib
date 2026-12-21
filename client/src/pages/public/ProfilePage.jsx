@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Badge,
   Button,
@@ -9,16 +10,21 @@ import {
   useToast,
 } from '../../components';
 import { changePasswordApi, updateProfileApi } from '../../api/auth';
+import { disconnectCalendarApi, getCalendarStatusApi } from '../../api/calendar';
 import { getUserReviewsApi } from '../../api/reviews';
 import { useAuth } from '../../context/AuthContext';
 import DashboardLayout from '../../layouts/DashboardLayout';
+
+const API_BASE = import.meta.env.VITE_API_URL || '';
 
 /**
  * ProfilePage — view/update name, phone, Cloudinary avatar, and password.
  */
 export default function ProfilePage() {
-  const { user, setUser } = useAuth();
+  const { user, setUser, refreshUser } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
+  const [calStatus, setCalStatus] = useState({ oauthConfigured: false, connected: false });
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -33,6 +39,34 @@ export default function ProfilePage() {
 
   const [trustBreakdown, setTrustBreakdown] = useState(null);
   const [receivedReviews, setReceivedReviews] = useState([]);
+
+  useEffect(() => {
+    const calFlag = searchParams.get('calendar');
+    if (calFlag) {
+      if (calFlag === 'connected') toast.success('Google Calendar connected! Bookings will auto-sync.');
+      else if (calFlag === 'not_configured') toast.info('Google Calendar OAuth credentials are missing on the server.');
+      else toast.error('Google Calendar connection cancelled or failed.');
+      const next = new URLSearchParams(searchParams);
+      next.delete('calendar');
+      setSearchParams(next, { replace: true });
+      refreshUser();
+    }
+    getCalendarStatusApi()
+      .then((res) => setCalStatus(res.data || { oauthConfigured: false, connected: false }))
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleDisconnectCalendar = async () => {
+    try {
+      await disconnectCalendarApi();
+      setCalStatus((prev) => ({ ...prev, connected: false }));
+      await refreshUser();
+      toast.info('Google Calendar disconnected');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not disconnect Google Calendar');
+    }
+  };
 
   useEffect(() => {
     if (user) {
@@ -149,6 +183,34 @@ export default function ProfilePage() {
             <span className="text-xs uppercase tracking-wider text-body">Trust Score</span>
             <StarRating value={user?.trustScore || 0} showValue />
           </div>
+        </Card>
+
+        {/* Google Calendar Sync (Feature 3.1 — available for both Owners & Brands) */}
+        <Card className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <h3 className="font-display text-lg text-heading">Google Calendar Handover Sync</h3>
+              <Badge variant={calStatus.connected || user?.calendarConnected ? 'primary' : 'neutral'}>
+                {calStatus.connected || user?.calendarConnected ? 'Connected' : 'Not Connected'}
+              </Badge>
+            </div>
+            <p className="text-xs text-body">
+              Automatically receive drop-off and pickup handover events with 24h email &amp; 1h reminders when bookings are approved or rescheduled.
+            </p>
+          </div>
+          {calStatus.connected || user?.calendarConnected ? (
+            <Button size="sm" variant="outline" onClick={handleDisconnectCalendar}>
+              Disconnect Calendar
+            </Button>
+          ) : calStatus.oauthConfigured ? (
+            <a href={`${API_BASE}/api/calendar/connect?returnTo=${encodeURIComponent('/profile')}`}>
+              <Button size="sm">Connect Google Calendar</Button>
+            </a>
+          ) : (
+            <Button size="sm" disabled>
+              Connect Google Calendar
+            </Button>
+          )}
         </Card>
 
         {/* Profile details + Avatar upload */}

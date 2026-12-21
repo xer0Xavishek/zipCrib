@@ -529,10 +529,13 @@ async function activateBooking(req, res) {
     });
   }
 
-  if (new Date() < new Date(booking.startDate)) {
+  // Compare YYYY-MM-DD in Asia/Dhaka (+06:00) so same-day bookings can activate right after midnight local time
+  const dhakaNowStr = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const startDateStr = new Date(booking.startDate).toISOString().slice(0, 10);
+  if (dhakaNowStr < startDateStr) {
     return res.status(400).json({
       success: false,
-      message: 'Booking cannot become active before its start date arrives',
+      message: `Booking cannot become active before its start date arrives (${startDateStr})`,
     });
   }
 

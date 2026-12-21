@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Badge,
   Button,
@@ -12,7 +12,11 @@ import {
   useToast,
 } from '../../components';
 import { cancelBookingApi, getMyBookingsApi } from '../../api/bookings';
+import { getCalendarStatusApi } from '../../api/calendar';
+import { useAuth } from '../../context/AuthContext';
 import DashboardLayout from '../../layouts/DashboardLayout';
+
+const API_BASE = import.meta.env.VITE_API_URL || '';
 
 const STATUS_BADGE = {
   requested: 'highlight',
@@ -37,12 +41,31 @@ const TABS = [
  * BrandBookingsPage — Brand's "My bookings" dashboard with status filter & cancel.
  */
 export default function BrandBookingsPage() {
+  const { user, refreshUser } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [calStatus, setCalStatus] = useState({ oauthConfigured: false, connected: false });
+
+  useEffect(() => {
+    const calFlag = searchParams.get('calendar');
+    if (calFlag) {
+      if (calFlag === 'connected') toast.success('Google Calendar connected! Approved bookings will sync to your calendar.');
+      else if (calFlag === 'failed') toast.error('Google Calendar connection failed.');
+      const next = new URLSearchParams(searchParams);
+      next.delete('calendar');
+      setSearchParams(next, { replace: true });
+      refreshUser();
+    }
+    getCalendarStatusApi()
+      .then((res) => setCalStatus(res.data || { oauthConfigured: false, connected: false }))
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -87,7 +110,18 @@ export default function BrandBookingsPage() {
 
   return (
     <DashboardLayout role="brand" title="My Bookings">
-      <div className="space-y-6">
+      <div className="space-y-5">
+        {!(calStatus.connected || user?.calendarConnected) && calStatus.oauthConfigured && (
+          <Card padding="sm" className="flex flex-wrap items-center justify-between gap-3 bg-sage-tint/30">
+            <p className="text-xs text-heading">
+              Connect your Google Calendar so drop-off and pickup handover events appear automatically with reminders.
+            </p>
+            <a href={`${API_BASE}/api/calendar/connect?returnTo=${encodeURIComponent('/brand/bookings')}`}>
+              <Button size="sm">Connect Google Calendar</Button>
+            </a>
+          </Card>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-1.5">
             {TABS.map((tab) => (

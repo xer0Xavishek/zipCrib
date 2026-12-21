@@ -32,13 +32,20 @@ async function getCalendarStatus(req, res) {
 /**
  * GET /api/calendar/connect — start Google OAuth 2.0 consent screen with calendar.events scope.
  */
+function safeReturnPath(raw, role) {
+  const val = String(raw || '').trim();
+  if (val === 'brand') return '/brand/bookings';
+  if (val === 'owner') return '/owner/calendar';
+  if (val.startsWith('/') && !val.startsWith('//')) return val;
+  return role === 'owner' ? '/owner/calendar' : '/brand/bookings';
+}
+
 function connectGoogleCalendar(req, res) {
+  const returnPath = safeReturnPath(req.query.returnTo, req.user.role);
   if (!isCalendarOAuthConfigured()) {
-    const returnPath = req.user.role === 'owner' ? '/owner/calendar' : '/brand/bookings';
     return res.redirect(`${CLIENT_URL}${returnPath}?calendar=not_configured`);
   }
 
-  const returnPath = req.query.returnTo === 'brand' ? '/brand/bookings' : '/owner/calendar';
   const nonce = crypto.randomBytes(16).toString('hex');
   const statePayload = JSON.stringify({ nonce, userId: req.user._id.toString(), returnPath });
   const encodedState = Buffer.from(statePayload).toString('base64url');
@@ -293,6 +300,51 @@ async function rescheduleBookingHandover(req, res) {
   });
 }
 
+/**
+ * POST /api/calendar/bookings/:bookingId/sync — manually push or refresh Google Calendar
+ * handover & pickup events for an approved or active booking.
+ */
+async function syncBookingCalendarNow(req, res) {
+  const booking = await Booking.findById(req.params.bookingId)
+    .populate('listing', 'title area address')
+    .populate('brand', 'name email')
+    .populate('owner', 'name email');
+
+  if (!booking) {
+    return res.status(404).json({ success: false, message: 'Booking not found' });
+  }
+
+  const uid = req.user._id.toString();
+  const isParticipant =
+    booking.owner?._id?.toString() === uid ||
+    booking.brand?._id?.toString() === uid ||
+    req.user.role === 'admin';
+  if (!isParticipant) {
+    return res.status(403).json({ success: false, message: 'Access denied' });
+  }
+
+  if (!['approved', 'active'].includes(booking.status)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Calendar events can only be synced for approved or active bookings',
+    });
+  }
+
+  const calendarSync = await syncBookingCalendarEvents(booking, booking.listing, {
+    owner: booking.owner,
+    brand: booking.brand,
+  });
+
+  return res.json({
+    success: true,
+    data: { booking, calendarSync },
+    message:
+      calendarSync.ownerSynced || calendarSync.brandSynced
+        ? 'Handover and pickup events synced to connected Google Calendar(s)'
+        : 'Connect at least one Google Calendar account first to sync events',
+  });
+}
+
 module.exports = {
   getCalendarStatus,
   connectGoogleCalendar,
@@ -305,4 +357,5 @@ module.exports = {
   deleteSlot,
   listUpcomingHandovers,
   rescheduleBookingHandover,
+  syncBookingCalendarNow,
 };

@@ -61,4 +61,10 @@ router.patch(
   asyncHandler(calendarController.rescheduleBookingHandover)
 );
 
+router.post(
+  '/bookings/:bookingId/sync',
+  [param('bookingId').isMongoId().withMessage('Invalid booking ID'), validateRequest],
+  asyncHandler(calendarController.syncBookingCalendarNow)
+);
+
 module.exports = router;

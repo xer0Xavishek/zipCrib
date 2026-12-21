@@ -44,3 +44,8 @@ export async function rescheduleHandoverApi(bookingId, payload) {
   const { data } = await api.patch(`/api/calendar/bookings/${bookingId}/reschedule`, payload);
   return data;
 }
+
+export async function syncBookingCalendarApi(bookingId) {
+  const { data } = await api.post(`/api/calendar/bookings/${bookingId}/sync`);
+  return data;
+}

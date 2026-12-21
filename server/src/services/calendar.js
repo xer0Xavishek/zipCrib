@@ -118,6 +118,10 @@ async function upsertGoogleEvent({ accessToken, existingEventId, payload }) {
     signal: AbortSignal.timeout(8000),
   });
 
+  if (hasExisting && (res.status === 404 || res.status === 410)) {
+    return upsertGoogleEvent({ accessToken, existingEventId: '', payload });
+  }
+
   if (!res.ok) {
     const errBody = await res.text().catch(() => '');
     throw new Error(`Google Calendar HTTP ${res.status}: ${errBody.slice(0, 180)}`);
@@ -227,6 +231,7 @@ async function syncBookingCalendarEvents(booking, listing, parties = {}) {
   }
 
   booking.calendarEvents = events;
+  booking.markModified('calendarEvents');
   await booking.save();
   return result;
 }

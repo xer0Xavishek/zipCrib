@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   EmptyState,
+  Input,
   Modal,
   Spinner,
   Textarea,
@@ -23,8 +24,15 @@ import {
   getBookingByIdApi,
   rejectBookingApi,
 } from '../../api/bookings';
+import {
+  getCalendarStatusApi,
+  rescheduleHandoverApi,
+  syncBookingCalendarApi,
+} from '../../api/calendar';
 import { useAuth } from '../../context/AuthContext';
 import DashboardLayout from '../../layouts/DashboardLayout';
+
+const API_BASE = import.meta.env.VITE_API_URL || '';
 
 const STATUS_BADGE = {
   requested: 'highlight',
@@ -47,7 +55,7 @@ const TABS = [
 export default function BookingDetailPage() {
   const { id } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const toast = useToast();
 
   const initialTab = searchParams.get('tab');
@@ -57,6 +65,17 @@ export default function BookingDetailPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState(validTabIds.has(initialTab) ? initialTab : 'overview');
   const [busy, setBusy] = useState(false);
+  const [calStatus, setCalStatus] = useState({ oauthConfigured: false, connected: false });
+  const [syncingCal, setSyncingCal] = useState(false);
+  const [reschedOpen, setReschedOpen] = useState(false);
+  const [reschedForm, setReschedForm] = useState({
+    handoverDate: '',
+    handoverStartTime: '10:00',
+    handoverEndTime: '11:00',
+    pickupDate: '',
+    pickupStartTime: '15:00',
+    pickupEndTime: '16:00',
+  });
 
   const handleTabChange = (tabId) => {
     setActiveTab(tabId);
@@ -81,8 +100,64 @@ export default function BookingDetailPage() {
   }, [id, toast]);
 
   useEffect(() => {
+    const calFlag = searchParams.get('calendar');
+    if (calFlag) {
+      if (calFlag === 'connected') toast.success('Google Calendar connected! Click Sync Calendar Now to add events.');
+      else if (calFlag === 'failed') toast.error('Google Calendar connection failed.');
+      const next = new URLSearchParams(searchParams);
+      next.delete('calendar');
+      setSearchParams(next, { replace: true });
+      refreshUser();
+    }
+    getCalendarStatusApi()
+      .then((res) => setCalStatus(res.data || { oauthConfigured: false, connected: false }))
+      .catch(() => {});
     loadBooking();
-  }, [loadBooking]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  const openRescheduleModal = () => {
+    if (!booking) return;
+    const hDate = booking.handoverSlot?.date || booking.startDate;
+    const pDate = booking.pickupSlot?.date || booking.endDate;
+    setReschedForm({
+      handoverDate: hDate ? new Date(hDate).toISOString().slice(0, 10) : '',
+      handoverStartTime: booking.handoverSlot?.startTime || '10:00',
+      handoverEndTime: booking.handoverSlot?.endTime || '11:00',
+      pickupDate: pDate ? new Date(pDate).toISOString().slice(0, 10) : '',
+      pickupStartTime: booking.pickupSlot?.startTime || '15:00',
+      pickupEndTime: booking.pickupSlot?.endTime || '16:00',
+    });
+    setReschedOpen(true);
+  };
+
+  const handleRescheduleSubmit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await rescheduleHandoverApi(booking._id, reschedForm);
+      toast.success(res.message || 'Handover schedule updated');
+      setReschedOpen(false);
+      await loadBooking();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not reschedule handover');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSyncCalendarNow = async () => {
+    setSyncingCal(true);
+    try {
+      const res = await syncBookingCalendarApi(booking._id);
+      toast.success(res.message || 'Calendar sync finished');
+      await loadBooking();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Calendar sync failed');
+    } finally {
+      setSyncingCal(false);
+    }
+  };
 
   const runAction = async (fn, successMsg) => {
     setBusy(true);
@@ -198,9 +273,20 @@ export default function BookingDetailPage() {
                 size="sm"
                 variant="secondary"
                 loading={busy}
-                onClick={() => runAction(() => activateBookingApi(booking._id), 'Booking activated')}
+                disabled={booking.paymentStatus !== 'paid'}
+                title={
+                  booking.paymentStatus !== 'paid'
+                    ? 'Awaiting Brand Stripe payment before activation'
+                    : 'Activate booking to begin recurring billing'
+                }
+                onClick={() =>
+                  runAction(
+                    () => activateBookingApi(booking._id),
+                    'Booking activated — Payments & Invoices unlocked'
+                  )
+                }
               >
-                Activate
+                {booking.paymentStatus === 'paid' ? 'Activate Booking' : 'Awaiting Payment'}
               </Button>
             )}
             {isOwner && booking.status === 'active' && (
@@ -286,6 +372,63 @@ export default function BookingDetailPage() {
             </div>
 
             <ReviewSection booking={booking} />
+
+            {/* Handover Schedule & Google Calendar Sync (Feature 3.1) */}
+            <Card className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-xl text-heading">
+                    Handover &amp; Pickup Schedule (Google Calendar)
+                  </h3>
+                  <p className="text-xs text-body">
+                    Approved bookings add drop-off &amp; pickup events with 24h email and 1h popup reminders to connected Google Calendars.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={booking.calendarEvents?.ownerHandoverEventId ? 'primary' : 'neutral'}>
+                    {booking.calendarEvents?.ownerHandoverEventId ? 'Owner Calendar Synced' : 'Owner Calendar Pending'}
+                  </Badge>
+                  <Badge variant={booking.calendarEvents?.brandHandoverEventId ? 'primary' : 'neutral'}>
+                    {booking.calendarEvents?.brandHandoverEventId ? 'Brand Calendar Synced' : 'Brand Calendar Pending'}
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div className="rounded-lg border border-surface-alt bg-bg/50 p-3">
+                  <p className="text-xs uppercase text-body">Drop-off / Check-in Window</p>
+                  <p className="mt-1 font-medium text-heading">
+                    {new Date(booking.handoverSlot?.date || booking.startDate).toLocaleDateString()} ·{' '}
+                    {booking.handoverSlot?.startTime || '10:00'} – {booking.handoverSlot?.endTime || '11:00'}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-surface-alt bg-bg/50 p-3">
+                  <p className="text-xs uppercase text-body">Final Pickup / Check-out Window</p>
+                  <p className="mt-1 font-medium text-heading">
+                    {new Date(booking.pickupSlot?.date || booking.endDate).toLocaleDateString()} ·{' '}
+                    {booking.pickupSlot?.startTime || '15:00'} – {booking.pickupSlot?.endTime || '16:00'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {!(calStatus.connected || user?.calendarConnected) && calStatus.oauthConfigured && (
+                  <a href={`${API_BASE}/api/calendar/connect?returnTo=${encodeURIComponent(`/bookings/${booking._id}`)}`}>
+                    <Button size="sm">Connect My Google Calendar</Button>
+                  </a>
+                )}
+                {['approved', 'active'].includes(booking.status) && (
+                  <Button size="sm" variant="outline" loading={syncingCal} onClick={handleSyncCalendarNow}>
+                    Sync Calendar Now
+                  </Button>
+                )}
+                {['requested', 'approved', 'active'].includes(booking.status) && (
+                  <Button size="sm" variant="secondary" onClick={openRescheduleModal}>
+                    Reschedule Handover
+                  </Button>
+                )}
+              </div>
+            </Card>
           </div>
         )}
 
@@ -327,6 +470,69 @@ export default function BookingDetailPage() {
           onChange={(e) => setRejectReason(e.target.value)}
           rows={3}
         />
+      </Modal>
+
+      <Modal
+        isOpen={reschedOpen}
+        onClose={() => setReschedOpen(false)}
+        title="Reschedule Handover & Pickup"
+      >
+        <form onSubmit={handleRescheduleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Input
+              label="Drop-off Date"
+              type="date"
+              required
+              value={reschedForm.handoverDate}
+              onChange={(e) => setReschedForm((p) => ({ ...p, handoverDate: e.target.value }))}
+            />
+            <Input
+              label="Start"
+              type="time"
+              required
+              value={reschedForm.handoverStartTime}
+              onChange={(e) => setReschedForm((p) => ({ ...p, handoverStartTime: e.target.value }))}
+            />
+            <Input
+              label="End"
+              type="time"
+              required
+              value={reschedForm.handoverEndTime}
+              onChange={(e) => setReschedForm((p) => ({ ...p, handoverEndTime: e.target.value }))}
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Input
+              label="Pickup Date"
+              type="date"
+              required
+              value={reschedForm.pickupDate}
+              onChange={(e) => setReschedForm((p) => ({ ...p, pickupDate: e.target.value }))}
+            />
+            <Input
+              label="Start"
+              type="time"
+              required
+              value={reschedForm.pickupStartTime}
+              onChange={(e) => setReschedForm((p) => ({ ...p, pickupStartTime: e.target.value }))}
+            />
+            <Input
+              label="End"
+              type="time"
+              required
+              value={reschedForm.pickupEndTime}
+              onChange={(e) => setReschedForm((p) => ({ ...p, pickupEndTime: e.target.value }))}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setReschedOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={busy}>
+              Save &amp; Sync Calendar
+            </Button>
+          </div>
+        </form>
       </Modal>
     </DashboardLayout>
   );

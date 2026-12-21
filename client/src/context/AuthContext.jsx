@@ -2,12 +2,22 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { getMeApi, loginApi, logoutApi, signupApi } from '../api/auth';
 
 const AuthContext = createContext(null);
+const AUTH_SYNC_KEY = 'zipcrib_auth_sync';
+
+function broadcastAuthChange() {
+  try {
+    localStorage.setItem(AUTH_SYNC_KEY, String(Date.now()));
+  } catch {
+    // ignore storage errors in restricted contexts
+  }
+}
 
 /**
  * AuthProvider — hydrates and holds the current user session via /api/auth/me.
  *
- * Why: JWT lives in an httpOnly cookie (invisible to JS), so the client asks
- * the server who is logged in on initial load and exposes `loading` until done.
+ * Syncs active cookie identity across browser tabs (on focus, visibility change,
+ * and localStorage broadcast) so switching between Brand/Owner tabs never submits
+ * requests with a stale React user state after another tab logs in.
  */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -28,17 +38,36 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     refreshUser();
+
+    const onFocus = () => refreshUser();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshUser();
+    };
+    const onStorage = (e) => {
+      if (e.key === AUTH_SYNC_KEY) refreshUser();
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('storage', onStorage);
+    };
   }, [refreshUser]);
 
   const login = useCallback(async (credentials) => {
     const res = await loginApi(credentials);
     setUser(res.data?.user || null);
+    broadcastAuthChange();
     return res.data?.user;
   }, []);
 
   const signup = useCallback(async (payload) => {
     const res = await signupApi(payload);
     setUser(res.data?.user || null);
+    broadcastAuthChange();
     return res.data?.user;
   }, []);
 
@@ -47,6 +76,7 @@ export function AuthProvider({ children }) {
       await logoutApi();
     } finally {
       setUser(null);
+      broadcastAuthChange();
     }
   }, []);
 

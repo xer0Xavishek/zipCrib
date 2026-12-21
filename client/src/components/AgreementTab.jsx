@@ -128,7 +128,10 @@ export default function AgreementTab({ booking }) {
     setAccepting(true);
     try {
       const res = await acceptAgreementApi(booking._id);
-      setAgreement(res.data.agreement);
+      const updated = res.data?.agreement;
+      if (updated) {
+        setAgreement({ ...updated });
+      }
       toast.success(res.message || 'Digital acceptance recorded');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not accept agreement');
@@ -213,8 +216,19 @@ export default function AgreementTab({ booking }) {
           <Card className="bg-sage-tint/30">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1">
-                <div className="rounded-lg bg-white border border-surface-alt p-3">
-                  <p className="text-[11px] uppercase text-body">Space Owner Signature</p>
+                <div
+                  className={`rounded-lg border p-3 ${
+                    agreement.ownerAcceptance?.accepted
+                      ? 'border-primary/40 bg-white'
+                      : 'border-surface-alt bg-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] uppercase text-body">Space Owner Signature</p>
+                    <Badge variant={agreement.ownerAcceptance?.accepted ? 'primary' : 'neutral'}>
+                      {agreement.ownerAcceptance?.accepted ? 'Accepted' : 'Pending'}
+                    </Badge>
+                  </div>
                   <p className="mt-0.5 font-medium text-heading">
                     {agreement.owner?.name || booking.owner?.name}
                   </p>
@@ -227,8 +241,19 @@ export default function AgreementTab({ booking }) {
                   )}
                 </div>
 
-                <div className="rounded-lg bg-white border border-surface-alt p-3">
-                  <p className="text-[11px] uppercase text-body">Brand Tenant Signature</p>
+                <div
+                  className={`rounded-lg border p-3 ${
+                    agreement.brandAcceptance?.accepted
+                      ? 'border-primary/40 bg-white'
+                      : 'border-surface-alt bg-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] uppercase text-body">Brand Tenant Signature</p>
+                    <Badge variant={agreement.brandAcceptance?.accepted ? 'primary' : 'neutral'}>
+                      {agreement.brandAcceptance?.accepted ? 'Accepted' : 'Pending'}
+                    </Badge>
+                  </div>
                   <p className="mt-0.5 font-medium text-heading">
                     {agreement.brand?.name || booking.brand?.name}
                   </p>

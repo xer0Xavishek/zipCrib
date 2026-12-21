@@ -12,6 +12,7 @@ import {
   useToast,
 } from '../../components';
 import {
+  activateBookingApi,
   approveBookingApi,
   completeBookingApi,
   getMyBookingsApi,
@@ -73,11 +74,17 @@ export default function OwnerRequestsPage() {
   const handleApprove = async (booking) => {
     setBusyId(booking._id);
     try {
-      await approveBookingApi(booking._id);
+      const res = await approveBookingApi(booking._id);
       setItems((prev) =>
         prev.map((b) => (b._id === booking._id ? { ...b, status: 'approved' } : b))
       );
-      toast.success('Booking approved and brand notified');
+      const sync = res.data?.calendarSync;
+      const syncedBoth = sync?.ownerSynced || sync?.brandSynced;
+      toast.success(
+        syncedBoth
+          ? 'Booking approved and Google Calendar events created'
+          : 'Booking approved and brand notified'
+      );
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not approve booking');
     } finally {
@@ -117,6 +124,21 @@ export default function OwnerRequestsPage() {
       toast.success('Booking marked completed');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not complete booking');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleActivate = async (booking) => {
+    setBusyId(booking._id);
+    try {
+      await activateBookingApi(booking._id);
+      setItems((prev) =>
+        prev.map((b) => (b._id === booking._id ? { ...b, status: 'active' } : b))
+      );
+      toast.success('Booking activated — you can now manage recurring invoices');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not activate booking');
     } finally {
       setBusyId('');
     }
@@ -171,6 +193,9 @@ export default function OwnerRequestsPage() {
                     <Badge variant={STATUS_BADGE[b.status] || 'sage'} className="capitalize">
                       {b.status}
                     </Badge>
+                    <Badge variant={b.paymentStatus === 'paid' ? 'primary' : 'neutral'} className="capitalize">
+                      {b.paymentStatus}
+                    </Badge>
                   </div>
                   <p className="text-sm text-body">
                     Brand: <strong>{b.brand?.name || 'Brand'}</strong> ({b.brand?.email}) ·{' '}
@@ -204,6 +229,15 @@ export default function OwnerRequestsPage() {
                         Reject
                       </Button>
                     </>
+                  )}
+                  {b.status === 'approved' && b.paymentStatus === 'paid' && (
+                    <Button
+                      size="sm"
+                      loading={busyId === b._id}
+                      onClick={() => handleActivate(b)}
+                    >
+                      Activate
+                    </Button>
                   )}
                   {b.status === 'active' && (
                     <Button
