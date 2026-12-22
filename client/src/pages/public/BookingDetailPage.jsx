@@ -65,7 +65,7 @@ export default function BookingDetailPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState(validTabIds.has(initialTab) ? initialTab : 'overview');
   const [busy, setBusy] = useState(false);
-  const [calStatus, setCalStatus] = useState({ oauthConfigured: false, connected: false });
+  const [calStatus, setCalStatus] = useState({ oauthConfigured: false, connected: false, connectedEmail: '' });
   const [syncingCal, setSyncingCal] = useState(false);
   const [reschedOpen, setReschedOpen] = useState(false);
   const [reschedForm, setReschedForm] = useState({
@@ -104,18 +104,27 @@ export default function BookingDetailPage() {
   useEffect(() => {
     const calFlag = searchParams.get('calendar');
     const calReason = searchParams.get('reason');
+    const calSynced = searchParams.get('synced');
     if (calFlag && !handledCalRef.current) {
       handledCalRef.current = true;
-      if (calFlag === 'connected') toast.success('Google Calendar connected! Click Sync Calendar Now to add events.');
-      else if (calFlag === 'failed') toast.error(calReason ? `Google Calendar failed: ${calReason}` : 'Google Calendar connection failed.');
+      if (calFlag === 'connected') {
+        toast.success(
+          calSynced === '1'
+            ? 'Google Calendar connected and booking events synced!'
+            : 'Google Calendar connected! Click Sync Calendar Now to add events.'
+        );
+      } else if (calFlag === 'failed') {
+        toast.error(calReason ? `Google Calendar failed: ${calReason}` : 'Google Calendar connection failed.');
+      }
       const next = new URLSearchParams(searchParams);
       next.delete('calendar');
       next.delete('reason');
+      next.delete('synced');
       setSearchParams(next, { replace: true });
       refreshUser();
     }
     getCalendarStatusApi()
-      .then((res) => setCalStatus(res.data || { oauthConfigured: false, connected: false }))
+      .then((res) => setCalStatus(res.data || { oauthConfigured: false, connected: false, connectedEmail: '' }))
       .catch(() => {});
     loadBooking();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -141,7 +150,16 @@ export default function BookingDetailPage() {
     setBusy(true);
     try {
       const res = await rescheduleHandoverApi(booking._id, reschedForm);
-      toast.success(res.message || 'Handover schedule updated');
+      const sync = res.data?.calendarSync || {};
+      const hasError = Boolean(sync.ownerError || sync.brandError || sync.skippedReason);
+      if (sync.ownerSynced || sync.brandSynced) {
+        if (hasError) toast.error(res.message || 'Partially synced to Google Calendar');
+        else toast.success(res.message || 'Handover schedule updated and synced to Google Calendar');
+      } else if (hasError) {
+        toast.error(res.message || 'Google Calendar sync failed');
+      } else {
+        toast.info(res.message || 'Handover schedule updated (connect Google Calendar to sync events)');
+      }
       setReschedOpen(false);
       await loadBooking();
     } catch (err) {
@@ -406,6 +424,22 @@ export default function BookingDetailPage() {
                     {new Date(booking.handoverSlot?.date || booking.startDate).toLocaleDateString()} ·{' '}
                     {booking.handoverSlot?.startTime || '10:00'} – {booking.handoverSlot?.endTime || '11:00'}
                   </p>
+                  {(isOwner
+                    ? booking.calendarEvents?.ownerHandoverLink || booking.calendarEvents?.brandHandoverLink
+                    : booking.calendarEvents?.brandHandoverLink || booking.calendarEvents?.ownerHandoverLink) && (
+                    <a
+                      href={
+                        isOwner
+                          ? booking.calendarEvents?.ownerHandoverLink || booking.calendarEvents?.brandHandoverLink
+                          : booking.calendarEvents?.brandHandoverLink || booking.calendarEvents?.ownerHandoverLink
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1.5 inline-block text-xs font-medium text-primary underline"
+                    >
+                      Open Drop-off in Google Calendar →
+                    </a>
+                  )}
                 </div>
                 <div className="rounded-lg border border-surface-alt bg-bg/50 p-3">
                   <p className="text-xs uppercase text-body">Final Pickup / Check-out Window</p>
@@ -413,13 +447,45 @@ export default function BookingDetailPage() {
                     {new Date(booking.pickupSlot?.date || booking.endDate).toLocaleDateString()} ·{' '}
                     {booking.pickupSlot?.startTime || '15:00'} – {booking.pickupSlot?.endTime || '16:00'}
                   </p>
+                  {(isOwner
+                    ? booking.calendarEvents?.ownerPickupLink || booking.calendarEvents?.brandPickupLink
+                    : booking.calendarEvents?.brandPickupLink || booking.calendarEvents?.ownerPickupLink) && (
+                    <a
+                      href={
+                        isOwner
+                          ? booking.calendarEvents?.ownerPickupLink || booking.calendarEvents?.brandPickupLink
+                          : booking.calendarEvents?.brandPickupLink || booking.calendarEvents?.ownerPickupLink
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1.5 inline-block text-xs font-medium text-primary underline"
+                    >
+                      Open Pickup in Google Calendar →
+                    </a>
+                  )}
                 </div>
               </div>
 
+              {(calStatus.connected || user?.calendarConnected) && (
+                <p className="text-xs text-body">
+                  Your Google Calendar:{' '}
+                  <strong className="text-heading">
+                    {calStatus.connectedEmail || 'Connected'}
+                  </strong>
+                  {booking.calendarEvents?.lastSyncedAt && (
+                    <> · Last synced {new Date(booking.calendarEvents.lastSyncedAt).toLocaleString()}</>
+                  )}
+                </p>
+              )}
+
               <div className="flex flex-wrap items-center gap-2">
-                {!(calStatus.connected || user?.calendarConnected) && calStatus.oauthConfigured && (
+                {calStatus.oauthConfigured && (
                   <a href={`${API_BASE}/api/calendar/connect?returnTo=${encodeURIComponent(`/bookings/${booking._id}`)}`}>
-                    <Button size="sm">Connect My Google Calendar</Button>
+                    <Button size="sm" variant={calStatus.connected || user?.calendarConnected ? 'ghost' : 'primary'}>
+                      {calStatus.connected || user?.calendarConnected
+                        ? 'Reconnect Google Calendar'
+                        : 'Connect My Google Calendar'}
+                    </Button>
                   </a>
                 )}
                 {['approved', 'active'].includes(booking.status) && (

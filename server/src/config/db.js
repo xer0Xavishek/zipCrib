@@ -1,6 +1,10 @@
 'use strict';
+const dns = require('dns');
 const mongoose = require('mongoose');
 const { MONGODB_URI } = require('./env');
+
+const FALLBACK_DNS_SERVERS = ['8.8.8.8', '1.1.1.1'];
+let appliedDnsFallback = false;
 
 /**
  * Cached Mongoose connection.
@@ -39,6 +43,24 @@ async function connectDB() {
   } catch (err) {
     // Clear the promise so the next call retries the connection.
     cached.promise = null;
+
+    // On some networks/Windows Node builds, the default DNS resolver list
+    // points to 127.0.0.1 or refuses SRV queries used by mongodb+srv:// URIs.
+    const isSrvRefused =
+      !appliedDnsFallback &&
+      err &&
+      err.code === 'ECONNREFUSED' &&
+      (err.syscall === 'querySrv' || /querySrv/i.test(err.message));
+
+    if (isSrvRefused) {
+      appliedDnsFallback = true;
+      dns.setServers(FALLBACK_DNS_SERVERS);
+      console.warn(
+        `DNS SRV lookup refused by default resolver (${err.message}). Retrying with ${FALLBACK_DNS_SERVERS.join(', ')}...`
+      );
+      return connectDB();
+    }
+
     throw err;
   }
 }

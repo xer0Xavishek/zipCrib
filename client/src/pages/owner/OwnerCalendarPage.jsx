@@ -43,7 +43,7 @@ export default function OwnerCalendarPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [loading, setLoading] = useState(true);
-  const [calStatus, setCalStatus] = useState({ oauthConfigured: false, connected: false });
+  const [calStatus, setCalStatus] = useState({ oauthConfigured: false, connected: false, connectedEmail: '' });
   const [listings, setListings] = useState([]);
   const [slots, setSlots] = useState([]);
   const [upcoming, setUpcoming] = useState([]);
@@ -76,7 +76,7 @@ export default function OwnerCalendarPage() {
         getMySlotsApi(),
         getUpcomingHandoversApi(),
       ]);
-      setCalStatus(statusRes.data || { oauthConfigured: false, connected: false });
+      setCalStatus(statusRes.data || { oauthConfigured: false, connected: false, connectedEmail: '' });
       const owned = listingsRes.data?.listings || listingsRes.data?.items || [];
       setListings(owned);
       if (!listingId && owned.length > 0) {
@@ -186,7 +186,16 @@ export default function OwnerCalendarPage() {
       setUpcoming((prev) =>
         prev.map((item) => (item._id === editingBooking._id ? res.data.booking : item))
       );
-      toast.success(res.message || 'Handover schedule updated');
+      const sync = res.data?.calendarSync || {};
+      const hasError = Boolean(sync.ownerError || sync.brandError || sync.skippedReason);
+      if (sync.ownerSynced || sync.brandSynced) {
+        if (hasError) toast.error(res.message || 'Partially synced to Google Calendar');
+        else toast.success(res.message || 'Handover schedule updated and synced to Google Calendar');
+      } else if (hasError) {
+        toast.error(res.message || 'Google Calendar sync failed');
+      } else {
+        toast.info(res.message || 'Handover schedule updated (connect Google Calendar to sync events)');
+      }
       setEditingBooking(null);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not reschedule booking');
@@ -218,7 +227,7 @@ export default function OwnerCalendarPage() {
               <p className="text-xs font-medium text-heading">Google Calendar Sync</p>
               <p className="text-[11px] text-body">
                 {calStatus.connected
-                  ? 'Connected — auto-creates handover events & reminders'
+                  ? `Connected${calStatus.connectedEmail ? `: ${calStatus.connectedEmail}` : ''} — auto-syncs handover events & reminders`
                   : calStatus.oauthConfigured
                   ? 'Ready to connect your Google account'
                   : 'OAuth client ID/secret pending in server/.env'}
@@ -377,7 +386,10 @@ export default function OwnerCalendarPage() {
             {upcoming.map((b) => {
               const hDate = b.handoverSlot?.date || b.startDate;
               const pDate = b.pickupSlot?.date || b.endDate;
-              const synced = Boolean(b.calendarEvents?.ownerHandoverEventId || b.calendarEvents?.brandHandoverEventId);
+              const ownerSynced = Boolean(b.calendarEvents?.ownerHandoverEventId);
+              const brandSynced = Boolean(b.calendarEvents?.brandHandoverEventId);
+              const handoverLink = b.calendarEvents?.ownerHandoverLink || b.calendarEvents?.brandHandoverLink || '';
+              const pickupLink = b.calendarEvents?.ownerPickupLink || b.calendarEvents?.brandPickupLink || '';
               return (
                 <div
                   key={b._id}
@@ -389,7 +401,12 @@ export default function OwnerCalendarPage() {
                         {b.listing?.title || 'Storage Booking'}
                       </Link>
                       <Badge variant={b.status === 'active' ? 'primary' : 'sage'}>{b.status}</Badge>
-                      {synced && <Badge variant="highlight">Google Calendar Synced</Badge>}
+                      <Badge variant={ownerSynced ? 'highlight' : 'neutral'}>
+                        {ownerSynced ? 'Owner Calendar Synced' : 'Owner Calendar Pending'}
+                      </Badge>
+                      <Badge variant={brandSynced ? 'highlight' : 'neutral'}>
+                        {brandSynced ? 'Brand Calendar Synced' : 'Brand Calendar Pending'}
+                      </Badge>
                     </div>
                     <p className="text-xs text-body">
                       Brand: <strong>{b.brand?.name}</strong> · {b.areaRequested} sq ft
@@ -397,6 +414,20 @@ export default function OwnerCalendarPage() {
                     <p className="text-xs text-body">
                       Drop-off: <strong>{new Date(hDate).toLocaleDateString()}</strong> ({b.handoverSlot?.startTime || '10:00'}–{b.handoverSlot?.endTime || '11:00'}) · Check-out: <strong>{new Date(pDate).toLocaleDateString()}</strong> ({b.pickupSlot?.startTime || '15:00'}–{b.pickupSlot?.endTime || '16:00'})
                     </p>
+                    {(handoverLink || pickupLink) && (
+                      <div className="flex flex-wrap gap-3 pt-0.5 text-xs">
+                        {handoverLink && (
+                          <a href={handoverLink} target="_blank" rel="noreferrer" className="font-medium text-primary underline">
+                            Open Drop-off Event →
+                          </a>
+                        )}
+                        {pickupLink && (
+                          <a href={pickupLink} target="_blank" rel="noreferrer" className="font-medium text-primary underline">
+                            Open Pickup Event →
+                          </a>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <Button size="sm" variant="outline" onClick={() => openReschedule(b)}>
