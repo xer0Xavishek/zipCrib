@@ -39,7 +39,7 @@ export default function Input({
         id={inputId}
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={error || helperText ? feedbackId : undefined}
-        className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-heading placeholder:text-body/60 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-offset-bg disabled:bg-surface-alt/60 disabled:cursor-not-allowed ${
+        className={`h-10 w-full rounded-lg border bg-white px-3 py-2 text-sm text-heading placeholder:text-body/60 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-offset-bg disabled:bg-surface-alt/60 disabled:cursor-not-allowed ${
           error
             ? 'border-error focus:ring-error'
             : 'border-surface-alt hover:border-sage-fill focus:border-primary focus:ring-primary'

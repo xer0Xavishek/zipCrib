@@ -56,6 +56,7 @@ export default function ExplorePage() {
   const toast = useToast();
   const [heartedIds, setHeartedIds] = useState(() => new Set());
   const [compareIds, setCompareIds] = useState([]);
+  const [brokenImages, setBrokenImages] = useState(() => new Set());
   const [savingSearch, setSavingSearch] = useState(false);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [saveSearchName, setSaveSearchName] = useState('');
@@ -353,10 +354,11 @@ export default function ExplorePage() {
           availableNow: item.availableArea > 0,
           popupContent: (
             <div className="w-48 space-y-1.5">
-              {item.photos?.[0]?.url && (
+              {item.photos?.[0]?.url && !brokenImages.has(item._id) && (
                 <img
                   src={item.photos[0].url}
-                  alt={item.title}
+                  alt={`${item.title} — storage space in ${item.area}`}
+                  onError={() => setBrokenImages((prev) => new Set(prev).add(item._id))}
                   className="h-24 w-full rounded-lg object-cover"
                 />
               )}
@@ -458,7 +460,7 @@ export default function ExplorePage() {
               )}
 
               {/* Numeric & attribute filters */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <Select
                   label="Radius"
                   value={radiusKm}
@@ -497,7 +499,7 @@ export default function ExplorePage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
                 <Select
                   label="Pricing unit"
                   value={pricingUnit}
@@ -545,7 +547,7 @@ export default function ExplorePage() {
                   <Button
                     type="button"
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                     onClick={openSaveSearchModal}
                   >
                     Save Search Alert
@@ -617,17 +619,41 @@ export default function ExplorePage() {
                         isHighlighted ? 'border-primary ring-2 ring-primary/30' : ''
                       }`}
                     >
-                      <Link to={`/listings/${item._id}`} className="block relative aspect-[16/10] bg-surface-alt/50">
-                        {coverUrl ? (
+                      <Link
+                        to={`/listings/${item._id}`}
+                        className="block relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-sage-tint/40"
+                      >
+                        {coverUrl && !brokenImages.has(item._id) ? (
                           <img
                             src={coverUrl}
-                            alt={item.title}
+                            alt={`${item.title} — storage space in ${item.area}`}
                             loading="lazy"
+                            onError={() =>
+                              setBrokenImages((prev) => new Set(prev).add(item._id))
+                            }
                             className="h-full w-full object-cover"
                           />
                         ) : (
-                          <div className="flex h-full w-full items-center justify-center text-xs text-body">
-                            No photo
+                          <div
+                            className="flex h-full w-full flex-col items-center justify-center gap-1 text-body"
+                            role="img"
+                            aria-label={`Photo unavailable for ${item.title}`}
+                          >
+                            <svg
+                              className="h-6 w-6 text-primary/60"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              aria-hidden="true"
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                d="M3 10.5L12 4l9 6.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z"
+                              />
+                            </svg>
+                            <span className="text-xs font-medium">Photo pending</span>
                           </div>
                         )}
                         <div className="absolute top-3 left-3 pr-3 flex flex-wrap gap-1.5">
@@ -638,8 +664,8 @@ export default function ExplorePage() {
                         </div>
                       </Link>
 
-                      <div className="flex flex-1 flex-col justify-between p-4 gap-2">
-                        <div>
+                      <div className="flex flex-1 flex-col justify-between p-4 gap-2.5">
+                        <div className="min-h-[4.25rem]">
                           <Link
                             to={`/listings/${item._id}`}
                             className="font-display text-lg text-heading hover:text-primary line-clamp-1"
@@ -666,23 +692,26 @@ export default function ExplorePage() {
                           <StarRating value={item.trustScore || 0} showValue size="sm" />
                         </div>
 
-                        <div className="flex items-center justify-between border-t border-surface-alt/70 pt-2 text-xs">
-                          <label className="inline-flex items-center gap-1.5 text-body cursor-pointer">
+                        <div className="flex items-center justify-between gap-2 border-t border-surface-alt/70 pt-2">
+                          <label className="inline-flex min-h-[36px] items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-heading hover:bg-sage-tint/40 cursor-pointer transition-colors">
                             <input
                               type="checkbox"
                               checked={compareIds.includes(item._id)}
                               onChange={() => handleToggleCompare(item._id)}
-                              className="rounded border-surface-alt text-primary"
+                              className="h-4 w-4 rounded border-surface-alt accent-primary"
                             />
-                            Compare
+                            <span>Compare</span>
                           </label>
-                          <button
+                          <Button
                             type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-pressed={heartedIds.has(item._id)}
                             onClick={(e) => handleToggleWishlist(e, item._id)}
-                            className="font-medium text-primary hover:underline"
+                            className="min-h-[36px] px-3 text-primary"
                           >
                             {heartedIds.has(item._id) ? '♥ Saved' : '♡ Save'}
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     </Card>
@@ -707,13 +736,15 @@ export default function ExplorePage() {
             <div className="relative">
               {pendingBounds && (
                 <div className="pointer-events-none absolute top-3 inset-x-0 z-10 flex justify-center">
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
+                    variant="secondary"
                     onClick={handleSearchThisArea}
-                    className="pointer-events-auto rounded-full border border-surface-alt bg-white px-4 py-1.5 text-xs font-semibold text-heading shadow-card hover:bg-sage-tint transition-colors"
+                    className="pointer-events-auto rounded-full bg-white shadow-card"
                   >
                     Search this area
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -755,7 +786,7 @@ export default function ExplorePage() {
             placeholder="e.g. Mirpur 150+ sqft Apparel"
           />
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setSaveModalOpen(false)}>
+            <Button type="button" variant="ghost" onClick={() => setSaveModalOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" loading={savingSearch}>

@@ -283,7 +283,7 @@ export default function ListingEditorPage() {
 
   return (
     <DashboardLayout role="owner" title={isEdit ? 'Edit Space' : 'Add New Space'}>
-      <div className="mx-auto max-w-4xl space-y-6">
+      <div className="max-w-4xl space-y-6">
         <div className="flex items-center justify-between">
           <Link to="/owner/spaces" className="text-sm font-medium text-primary hover:underline">
             ← Back to My Spaces
@@ -384,49 +384,53 @@ export default function ListingEditorPage() {
                 estimates area, recommends goods, and flags visible damp/ventilation/security risks.
               </p>
             </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              loading={analyzing}
-              disabled={photos.length === 0 || analyzing}
-              onClick={async () => {
-                if (photos.length === 0) {
-                  toast.error('Upload at least 1 photo first.');
-                  return;
-                }
-                setAnalyzing(true);
-                try {
-                  const photoInputs = [];
-                  for (const item of photos.slice(0, 4)) {
-                    if (item.file) {
-                      const dataUrl = await readFileAsDataUrl(item.file);
-                      photoInputs.push({ dataUrl });
-                    } else if (item.url) {
-                      photoInputs.push({ url: item.url });
+            <div className="flex flex-col sm:items-end gap-1 shrink-0">
+              <Button
+                type="button"
+                variant="secondary"
+                loading={analyzing}
+                disabled={photos.length === 0 || analyzing}
+                onClick={async () => {
+                  if (photos.length === 0) {
+                    toast.error('Upload at least 1 photo first.');
+                    return;
+                  }
+                  setAnalyzing(true);
+                  try {
+                    const photoInputs = [];
+                    for (const item of photos.slice(0, 4)) {
+                      if (item.file) {
+                        const dataUrl = await readFileAsDataUrl(item.file);
+                        photoInputs.push({ dataUrl });
+                      } else if (item.url) {
+                        photoInputs.push({ url: item.url });
+                      }
                     }
+                    const res = await analyzeListingPhotosApi({
+                      photos: photoInputs,
+                      title,
+                      area,
+                      pricingUnit,
+                    });
+                    const analysis = res.data?.analysis;
+                    if (analysis) {
+                      setAiSuggestion(analysis);
+                      setAiAnalyzedAt(new Date().toISOString());
+                      toast.success('AI draft ready — review and apply or edit below.');
+                    }
+                  } catch (err) {
+                    toast.error(err.response?.data?.message || err.message || 'AI analysis failed');
+                  } finally {
+                    setAnalyzing(false);
                   }
-                  const res = await analyzeListingPhotosApi({
-                    photos: photoInputs,
-                    title,
-                    area,
-                    pricingUnit,
-                  });
-                  const analysis = res.data?.analysis;
-                  if (analysis) {
-                    setAiSuggestion(analysis);
-                    setAiAnalyzedAt(new Date().toISOString());
-                    toast.success('AI draft ready — review and apply or edit below.');
-                  }
-                } catch (err) {
-                  toast.error(err.response?.data?.message || err.message || 'AI analysis failed');
-                } finally {
-                  setAnalyzing(false);
-                }
-              }}
-            >
-              {analyzing ? 'Analyzing photos...' : 'Analyze with AI'}
-            </Button>
+                }}
+              >
+                {analyzing ? 'Analyzing photos...' : 'Analyze with AI'}
+              </Button>
+              {photos.length === 0 && (
+                <span className="text-xs text-body">Upload a photo below to enable</span>
+              )}
+            </div>
           </div>
 
           <ImageUploader
@@ -575,13 +579,15 @@ export default function ListingEditorPage() {
                       }
                       className="flex-1 min-w-[180px] rounded border border-surface-alt bg-white px-2.5 py-1 text-xs text-heading"
                     />
-                    <button
+                    <Button
                       type="button"
+                      size="sm"
+                      variant="ghost"
                       onClick={() => setRiskFlags((prev) => prev.filter((_, i) => i !== idx))}
-                      className="text-xs text-error hover:underline"
+                      className="text-error hover:bg-error/10"
                     >
                       Dismiss
-                    </button>
+                    </Button>
                   </div>
                 ))}
               </div>
@@ -681,26 +687,28 @@ export default function ListingEditorPage() {
             </div>
             <div className="flex flex-wrap gap-1.5">
               {SUGGESTED_ALLOWED.map((s) => (
-                <button
+                <Button
                   key={s}
                   type="button"
+                  size="sm"
+                  variant="ghost"
                   onClick={() => addAllowedTag(s)}
-                  className="rounded-full border border-surface-alt bg-bg px-2.5 py-0.5 text-xs text-body hover:border-sage-fill hover:text-heading"
+                  className="text-body hover:text-heading"
                 >
                   + {s}
-                </button>
+                </Button>
               ))}
             </div>
             {allowedGoods.length > 0 && (
               <div className="flex flex-wrap gap-2 pt-1">
                 {allowedGoods.map((tag) => (
-                  <Badge key={tag} variant="sage">
+                  <Badge key={tag} variant="sage" className="py-1 pl-3 pr-1.5 gap-1">
                     <span>{tag}</span>
                     <button
                       type="button"
                       onClick={() => setAllowedGoods((prev) => prev.filter((t) => t !== tag))}
                       aria-label={`Remove ${tag}`}
-                      className="ml-1 text-heading/70 hover:text-error"
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-full text-sm leading-none text-heading/80 hover:bg-error/15 hover:text-error transition-colors"
                     >
                       ×
                     </button>
@@ -743,10 +751,10 @@ export default function ListingEditorPage() {
                   (m) => m.toLowerCase() === tag.toLowerCase()
                 );
                 return (
-                  <Badge key={tag} variant="error">
+                  <Badge key={tag} variant="error" className="py-1 pl-3 pr-1.5 gap-1">
                     <span>{tag}</span>
                     {locked ? (
-                      <span className="ml-1 text-[10px] opacity-75" title="Mandatory platform rule">
+                      <span className="ml-1 text-xs opacity-80" title="Mandatory platform rule">
                         (Required)
                       </span>
                     ) : (
@@ -754,7 +762,7 @@ export default function ListingEditorPage() {
                         type="button"
                         onClick={() => removeProhibitedTag(tag)}
                         aria-label={`Remove ${tag}`}
-                        className="ml-1 hover:opacity-70"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full text-sm leading-none hover:bg-error/15 transition-colors"
                       >
                         ×
                       </button>
@@ -765,14 +773,15 @@ export default function ListingEditorPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-surface-alt pt-4">
+          <div className="space-y-4 border-t border-surface-alt pt-4">
             <Input
               label="Access hours"
               placeholder="e.g. 9:00 AM – 8:00 PM daily"
               value={accessHours}
               onChange={(e) => setAccessHours(e.target.value)}
+              wrapperClassName="max-w-md"
             />
-            <div className="flex items-end pb-2">
+            <div>
               <label className="inline-flex items-center gap-2.5 text-sm text-heading cursor-pointer">
                 <input
                   type="checkbox"

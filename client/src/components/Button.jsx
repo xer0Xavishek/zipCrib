@@ -29,7 +29,7 @@ export default function Button({
     primary:
       'bg-primary text-white hover:bg-primary-hover border border-transparent',
     secondary:
-      'bg-sage-tint text-heading hover:bg-sage-fill/40 border border-sage-fill',
+      'bg-white text-heading hover:bg-sage-tint/60 border border-primary/45 shadow-sm',
     ghost:
       'bg-transparent text-heading hover:bg-surface-alt/70 border border-transparent',
   };

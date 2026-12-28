@@ -69,13 +69,15 @@ export default function HomePage() {
   const navigate = useNavigate();
   const toast = useToast();
 
-  // Compound search state
+  // Compound search vs AI Matchmaker mode + state
+  const [searchMode, setSearchMode] = useState('filters');
   const [whereArea, setWhereArea] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [minSqFt, setMinSqFt] = useState('');
   const [goodsType, setGoodsType] = useState('');
   const [aiQuery, setAiQuery] = useState('');
+  const [brokenImages, setBrokenImages] = useState(() => new Set());
 
   // Remote data from MongoDB
   const [featuredListings, setFeaturedListings] = useState([]);
@@ -216,7 +218,9 @@ export default function HomePage() {
 
         <div className="relative z-10 mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
-            <Badge variant="highlight">Dhaka Micro-Warehousing · BDT (৳)</Badge>
+            <Badge variant="highlight" className="px-3.5 py-1 font-semibold shadow-sm">
+              Dhaka Micro-Warehousing · BDT (৳)
+            </Badge>
             <h1 className="mt-4 font-display text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight text-heading">
               Ground-floor storage right where your customers are.
             </h1>
@@ -226,80 +230,114 @@ export default function HomePage() {
             </p>
           </div>
 
-          {/* Airbnb-style compound search bar */}
-          <form
-            onSubmit={handleSearchSubmit}
-            aria-label="Search storage spaces"
-            className="mx-auto mt-6 max-w-5xl rounded-card border border-surface-alt bg-white p-3 shadow-card"
-          >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
-              <Select
-                label="Where"
-                value={whereArea}
-                onChange={(e) => setWhereArea(e.target.value)}
-                options={[
-                  { value: '', label: 'Any Dhaka area' },
-                  ...LAUNCH_AREAS.map((a) => ({ value: a, label: a })),
-                ]}
-              />
-              <Input
-                label="Move-in"
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-              />
-              <Input
-                label="Move-out"
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-              />
-              <Input
-                label="Space (sq ft)"
-                type="number"
-                min="1"
-                placeholder="e.g. 120"
-                value={minSqFt}
-                onChange={(e) => setMinSqFt(e.target.value)}
-              />
-              <div className="flex gap-2">
-                <Input
-                  label="Goods"
-                  placeholder="Apparel, Cosmetics..."
-                  value={goodsType}
-                  onChange={(e) => setGoodsType(e.target.value)}
-                  wrapperClassName="flex-1"
-                />
-                <Button type="submit" className="self-end shrink-0">
-                  Search
-                </Button>
-              </div>
-            </div>
-          </form>
-
-          {/* Second input: Banglish / Bangla / English AI Matchmaker */}
-          <form
-            onSubmit={handleMatchmakerSubmit}
-            aria-label="AI Space Matchmaker"
-            className="mx-auto mt-4 max-w-3xl"
-          >
-            <div className="flex flex-col sm:flex-row gap-2 rounded-card border border-sage-fill bg-white/95 p-2 shadow-sm">
-              <label htmlFor="ai-matchmaker-input" className="sr-only">
-                Describe what you need in English, বাংলা or Banglish
-              </label>
-              <input
-                id="ai-matchmaker-input"
-                type="text"
-                value={aiQuery}
-                onChange={(e) => setAiQuery(e.target.value)}
-                placeholder='Describe what you need (English, বাংলা or Banglish) — e.g. "Mirpur 10 e 150 sqft dry room lagbe"'
-                className="flex-1 rounded-lg bg-transparent px-3 py-2 text-sm text-heading font-bangla placeholder:text-body/70 focus:outline-none"
-              />
-              <Button type="submit" variant="secondary" className="shrink-0">
-                Ask AI Matchmaker
+          {/* Unified Hero Search Card: Structured Filters or AI Matchmaker */}
+          <div className="mx-auto mt-6 max-w-5xl rounded-card border border-surface-alt bg-white p-3.5 shadow-card">
+            <div
+              role="tablist"
+              aria-label="Search mode"
+              className="mb-3 inline-flex flex-wrap gap-1 rounded-lg border border-surface-alt bg-bg p-1"
+            >
+              <Button
+                type="button"
+                role="tab"
+                id="tab-search-filters"
+                size="sm"
+                variant={searchMode === 'filters' ? 'primary' : 'ghost'}
+                aria-selected={searchMode === 'filters'}
+                aria-controls="panel-hero-search"
+                onClick={() => setSearchMode('filters')}
+              >
+                Filter by area &amp; size
+              </Button>
+              <Button
+                type="button"
+                role="tab"
+                id="tab-search-ai"
+                size="sm"
+                variant={searchMode === 'ai' ? 'primary' : 'ghost'}
+                aria-selected={searchMode === 'ai'}
+                aria-controls="panel-hero-search"
+                onClick={() => setSearchMode('ai')}
+              >
+                AI Matchmaker (EN / বাংলা / Banglish)
               </Button>
             </div>
-          </form>
+
+            <div
+              id="panel-hero-search"
+              role="tabpanel"
+              aria-labelledby={searchMode === 'filters' ? 'tab-search-filters' : 'tab-search-ai'}
+            >
+              {searchMode === 'filters' ? (
+                <form onSubmit={handleSearchSubmit} aria-label="Search storage spaces">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
+                    <Select
+                      label="Where"
+                      value={whereArea}
+                      onChange={(e) => setWhereArea(e.target.value)}
+                      options={[
+                        { value: '', label: 'Any Dhaka area' },
+                        ...LAUNCH_AREAS.map((a) => ({ value: a, label: a })),
+                      ]}
+                    />
+                    <Input
+                      label="Move-in"
+                      type="date"
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                    />
+                    <Input
+                      label="Move-out"
+                      type="date"
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                    />
+                    <Input
+                      label="Space (sq ft)"
+                      type="number"
+                      min="1"
+                      placeholder="e.g. 120"
+                      value={minSqFt}
+                      onChange={(e) => setMinSqFt(e.target.value)}
+                    />
+                    <div className="flex gap-2">
+                      <Input
+                        label="Goods"
+                        placeholder="Apparel, Cosmetics..."
+                        value={goodsType}
+                        onChange={(e) => setGoodsType(e.target.value)}
+                        wrapperClassName="flex-1"
+                      />
+                      <Button type="submit" className="self-end shrink-0">
+                        Search
+                      </Button>
+                    </div>
+                  </div>
+                </form>
+              ) : (
+                <form
+                  onSubmit={handleMatchmakerSubmit}
+                  aria-label="AI Space Matchmaker"
+                  className="flex flex-col sm:flex-row gap-2.5 pt-1"
+                >
+                  <label htmlFor="ai-matchmaker-input" className="sr-only">
+                    Describe what you need in English, বাংলা or Banglish
+                  </label>
+                  <input
+                    id="ai-matchmaker-input"
+                    type="text"
+                    value={aiQuery}
+                    onChange={(e) => setAiQuery(e.target.value)}
+                    placeholder='Describe what you need (English, বাংলা or Banglish) — e.g. "Mirpur 10 e 150 sqft dry room lagbe"'
+                    className="flex-1 rounded-lg border border-surface-alt bg-bg/50 px-3.5 py-2 text-sm text-heading font-bangla placeholder:text-body/70 focus:border-primary focus:outline-none"
+                  />
+                  <Button type="submit" className="shrink-0">
+                    Ask AI Matchmaker
+                  </Button>
+                </form>
+              )}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -330,20 +368,18 @@ export default function HomePage() {
             </p>
           </div>
           {availableAreas.length > 2 && (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter featured spaces by neighborhood">
               {availableAreas.map((areaName) => (
-                <button
+                <Button
                   key={areaName}
                   type="button"
+                  size="sm"
+                  variant={activeAreaTab === areaName ? 'primary' : 'ghost'}
+                  aria-pressed={activeAreaTab === areaName}
                   onClick={() => setActiveAreaTab(areaName)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors duration-150 ${
-                    activeAreaTab === areaName
-                      ? 'bg-primary text-white'
-                      : 'bg-surface-alt/70 text-heading hover:bg-sage-tint'
-                  }`}
                 >
                   {areaName}
-                </button>
+                </Button>
               ))}
             </div>
           )}
@@ -370,17 +406,27 @@ export default function HomePage() {
               const isHearted = heartedIds.has(space._id);
               return (
                 <Card key={space._id} padding="none" hoverable className="overflow-hidden flex h-full flex-col">
-                  <div className="relative aspect-[16/10] bg-surface-alt/60">
-                    {coverPhoto ? (
+                  <div className="relative aspect-[16/10] bg-sage-tint/40">
+                    {coverPhoto && !brokenImages.has(space._id) ? (
                       <img
                         src={coverPhoto}
-                        alt={space.title}
+                        alt={`${space.title} — storage space in ${space.area}`}
                         loading="lazy"
+                        onError={() =>
+                          setBrokenImages((prev) => new Set(prev).add(space._id))
+                        }
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center text-xs text-body">
-                        No photo uploaded
+                      <div
+                        className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-body"
+                        role="img"
+                        aria-label={`Preview unavailable for ${space.title}`}
+                      >
+                        <svg className="h-7 w-7 text-primary/60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M3 10.5L12 4l9 6.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" />
+                        </svg>
+                        <span className="text-xs font-medium">Space photo pending</span>
                       </div>
                     )}
                     <div className="absolute top-3 left-3 pr-10 flex flex-wrap gap-1.5">
@@ -442,23 +488,22 @@ export default function HomePage() {
         <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <h2 className="font-display text-3xl text-heading">How ZipCrib works</h2>
-            <div role="tablist" aria-label="Workflow role" className="inline-flex rounded-lg border border-surface-alt bg-white p-1">
+            <div role="tablist" aria-label="Workflow role" className="inline-flex gap-1 rounded-lg border border-surface-alt bg-white p-1">
               {[
                 { id: 'brand', label: 'For Brands' },
                 { id: 'owner', label: 'For Space Owners' },
               ].map((tab) => (
-                <button
+                <Button
                   key={tab.id}
                   type="button"
                   role="tab"
+                  size="sm"
+                  variant={howTab === tab.id ? 'primary' : 'ghost'}
                   aria-selected={howTab === tab.id}
                   onClick={() => setHowTab(tab.id)}
-                  className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors duration-150 ${
-                    howTab === tab.id ? 'bg-primary text-white' : 'text-heading hover:bg-sage-tint/50'
-                  }`}
                 >
                   {tab.label}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -514,9 +559,11 @@ export default function HomePage() {
 
       {/* ── 6. OWNER EARNINGS ESTIMATOR (real DB aggregation) ───────────────── */}
       <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-        <Card padding="lg" className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-          <div className="space-y-3">
-            <Badge variant="sage">Live Market Data</Badge>
+        <Card padding="lg" className="grid grid-cols-1 md:grid-cols-2 gap-8 md:items-center">
+          <div className="flex flex-col justify-center space-y-3">
+            <div>
+              <Badge variant="sage">Live Market Data</Badge>
+            </div>
             <h2 className="font-display text-3xl text-heading">
               Estimate your monthly space earnings
             </h2>
@@ -524,29 +571,31 @@ export default function HomePage() {
               Rates are averaged directly from published ZipCrib listings in that neighborhood and pricing unit.
             </p>
 
-            {estResult && (
-              <div className="mt-4 rounded-xl border border-sage-fill bg-sage-tint/50 p-4">
-                {estResult.count === 0 || estResult.estimatedMonthly === null ? (
-                  <p className="text-sm text-heading">
-                    No published listings found in <strong>{estResult.area}</strong> for{' '}
-                    <strong>{UNIT_LABELS[estResult.pricingUnit]}</strong> yet to compute an average.
+            <div className="mt-2 rounded-xl border border-sage-fill/70 bg-sage-tint/45 p-4">
+              {!estResult ? (
+                <p className="text-xs leading-relaxed text-body">
+                  Select your usable floor area, neighborhood, and pricing unit to preview typical monthly owner earnings from live Dhaka listings.
+                </p>
+              ) : estResult.count === 0 || estResult.estimatedMonthly === null ? (
+                <p className="text-sm text-heading">
+                  No published listings found in <strong>{estResult.area}</strong> for{' '}
+                  <strong>{UNIT_LABELS[estResult.pricingUnit]}</strong> yet to compute an average.
+                </p>
+              ) : (
+                <div className="space-y-1">
+                  <p className="text-xs uppercase tracking-wider text-body">
+                    Estimated monthly rate ({estResult.count} published{' '}
+                    {estResult.count === 1 ? 'listing' : 'listings'} in {estResult.area})
                   </p>
-                ) : (
-                  <div className="space-y-1">
-                    <p className="text-xs uppercase tracking-wider text-body">
-                      Estimated monthly rate ({estResult.count} published{' '}
-                      {estResult.count === 1 ? 'listing' : 'listings'} in {estResult.area})
-                    </p>
-                    <p className="font-display text-3xl text-heading">
-                      ৳{Number(estResult.estimatedMonthly).toLocaleString()} / month
-                    </p>
-                    <p className="text-xs text-body">
-                      Area average: ৳{Number(estResult.avgRent).toLocaleString()} ({UNIT_LABELS[estResult.pricingUnit]})
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
+                  <p className="font-display text-3xl text-heading">
+                    ৳{Number(estResult.estimatedMonthly).toLocaleString()} / month
+                  </p>
+                  <p className="text-xs text-body">
+                    Area average: ৳{Number(estResult.avgRent).toLocaleString()} ({UNIT_LABELS[estResult.pricingUnit]})
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
 
           <form onSubmit={handleEstimateSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -50,6 +50,7 @@ export default function BrandBookingsPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [calStatus, setCalStatus] = useState({ oauthConfigured: false, connected: false });
+  const [brokenThumbs, setBrokenThumbs] = useState(() => new Set());
 
   useEffect(() => {
     const calFlag = searchParams.get('calendar');
@@ -125,23 +126,21 @@ export default function BrandBookingsPage() {
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter bookings by status">
             {TABS.map((tab) => (
-              <button
+              <Button
                 key={tab.value || 'all'}
                 type="button"
+                size="sm"
+                variant={status === tab.value ? 'primary' : 'ghost'}
+                aria-pressed={status === tab.value}
                 onClick={() => {
                   setStatus(tab.value);
                   setPage(1);
                 }}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                  status === tab.value
-                    ? 'bg-primary text-white'
-                    : 'border border-surface-alt bg-white text-heading hover:bg-sage-tint/60'
-                }`}
               >
                 {tab.label}
-              </button>
+              </Button>
             ))}
           </div>
           <Link to="/explore">
@@ -169,43 +168,60 @@ export default function BrandBookingsPage() {
           <div className="space-y-3">
             {items.map((b) => (
               <Card key={b._id} className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                      to={`/bookings/${b._id}`}
-                      className="font-display text-lg text-heading hover:text-primary"
-                    >
-                      {b.listing?.title || 'Storage Space'}
-                    </Link>
-                    <Badge variant={STATUS_BADGE[b.status] || 'sage'} className="capitalize">
-                      {b.status}
-                    </Badge>
-                    <Badge variant={b.paymentStatus === 'paid' ? 'primary' : 'neutral'} className="capitalize">
-                      {b.paymentStatus}
-                    </Badge>
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <Link
+                    to={`/bookings/${b._id}`}
+                    aria-label={`View booking for ${b.listing?.title || 'Storage Space'}`}
+                    className="block h-20 w-24 sm:w-28 shrink-0 overflow-hidden rounded-xl border border-surface-alt bg-sage-tint/40"
+                  >
+                    {b.listing?.photos?.[0]?.url && !brokenThumbs.has(b._id) ? (
+                      <img
+                        src={b.listing.photos[0].url}
+                        alt={`${b.listing?.title || 'Storage space'} thumbnail`}
+                        loading="lazy"
+                        onError={() => setBrokenThumbs((prev) => new Set(prev).add(b._id))}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-primary/60">
+                        <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M3 10.5L12 4l9 6.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" />
+                        </svg>
+                      </div>
+                    )}
+                  </Link>
+
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        to={`/bookings/${b._id}`}
+                        className="font-display text-lg text-heading hover:text-primary"
+                      >
+                        {b.listing?.title || 'Storage Space'}
+                      </Link>
+                      <Badge variant={STATUS_BADGE[b.status] || 'sage'} className="capitalize">
+                        {b.status}
+                      </Badge>
+                      <Badge
+                        variant={b.paymentStatus === 'paid' ? 'neutral' : 'highlight'}
+                        className="capitalize"
+                      >
+                        {b.paymentStatus === 'paid' ? 'Payment: Paid' : `Payment: ${b.paymentStatus}`}
+                      </Badge>
+                    </div>
+                    <p className="text-sm text-body">
+                      {b.listing?.area} · {fmtDate(b.startDate)} → {fmtDate(b.endDate)} ·{' '}
+                      <strong>{b.areaRequested} sq ft</strong>
+                    </p>
+                    <p className="text-xs text-body">
+                      Rent: ৳{Number(b.rentAmount).toLocaleString()} · Deposit: ৳
+                      {Number(b.depositAmount).toLocaleString()} · Fee: ৳
+                      {Number(b.platformFee || 0).toLocaleString()}
+                    </p>
                   </div>
-                  <p className="text-sm text-body">
-                    {b.listing?.area} · {fmtDate(b.startDate)} → {fmtDate(b.endDate)} ·{' '}
-                    <strong>{b.areaRequested} sq ft</strong>
-                  </p>
-                  <p className="text-xs text-body">
-                    Rent: ৳{Number(b.rentAmount).toLocaleString()} · Deposit: ৳
-                    {Number(b.depositAmount).toLocaleString()} · Fee: ৳
-                    {Number(b.platformFee || 0).toLocaleString()}
-                  </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {b.status === 'approved' && b.paymentStatus === 'unpaid' && (
-                    <Link to={`/bookings/${b._id}?tab=invoices`}>
-                      <Button size="sm">Pay Rent &amp; Deposit</Button>
-                    </Link>
-                  )}
-                  <Link to={`/bookings/${b._id}`}>
-                    <Button size="sm" variant="secondary">
-                      Open Booking
-                    </Button>
-                  </Link>
+                <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
                   {['requested', 'approved'].includes(b.status) && (
                     <Button
                       size="sm"
@@ -216,6 +232,16 @@ export default function BrandBookingsPage() {
                       Cancel
                     </Button>
                   )}
+                  {b.status === 'approved' && b.paymentStatus === 'unpaid' && (
+                    <Link to={`/bookings/${b._id}?tab=invoices`}>
+                      <Button size="sm">Pay Rent &amp; Deposit</Button>
+                    </Link>
+                  )}
+                  <Link to={`/bookings/${b._id}`}>
+                    <Button size="sm" variant="secondary">
+                      Open Booking
+                    </Button>
+                  </Link>
                 </div>
               </Card>
             ))}

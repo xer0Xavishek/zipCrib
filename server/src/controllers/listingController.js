@@ -181,6 +181,19 @@ async function getListingById(req, res) {
   });
 }
 
+function validatePublishRequirements({ title, consent, photos }) {
+  if (String(title || '').trim().length < 8) {
+    return 'Please provide a descriptive listing title (at least 8 characters) before publishing';
+  }
+  if (!consent) {
+    return 'You must confirm landlord consent before submitting or publishing';
+  }
+  if (!Array.isArray(photos) || photos.length < 1) {
+    return 'At least one photo is required before submitting or publishing';
+  }
+  return null;
+}
+
 /**
  * POST /api/listings — create a new listing (Owner only).
  */
@@ -224,17 +237,13 @@ async function createListing(req, res) {
   const targetStatus = ['draft', 'pending', 'published'].includes(status) ? status : 'draft';
 
   if (targetStatus !== 'draft') {
-    if (!landlordConsent) {
-      return res.status(400).json({
-        success: false,
-        message: 'You must confirm landlord consent before submitting or publishing',
-      });
-    }
-    if (resolvedPhotos.length < 1) {
-      return res.status(400).json({
-        success: false,
-        message: 'At least one photo is required before submitting or publishing',
-      });
+    const publishError = validatePublishRequirements({
+      title,
+      consent: landlordConsent,
+      photos: resolvedPhotos,
+    });
+    if (publishError) {
+      return res.status(400).json({ success: false, message: publishError });
     }
   }
 
@@ -359,22 +368,19 @@ async function updateListing(req, res) {
       ? status
       : listing.status;
 
+  const nextTitle = title !== undefined ? String(title).trim() : listing.title;
   if (nextStatus === 'pending' || nextStatus === 'published') {
-    if (!nextConsent) {
-      return res.status(400).json({
-        success: false,
-        message: 'You must confirm landlord consent before submitting or publishing',
-      });
-    }
-    if (nextPhotos.length < 1) {
-      return res.status(400).json({
-        success: false,
-        message: 'At least one photo is required before submitting or publishing',
-      });
+    const publishError = validatePublishRequirements({
+      title: nextTitle,
+      consent: nextConsent,
+      photos: nextPhotos,
+    });
+    if (publishError) {
+      return res.status(400).json({ success: false, message: publishError });
     }
   }
 
-  if (title !== undefined) listing.title = title.trim();
+  if (title !== undefined) listing.title = nextTitle;
   if (description !== undefined) {
     listing.description = {
       en: String(description.en ?? listing.description?.en ?? '').trim(),

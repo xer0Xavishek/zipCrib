@@ -111,46 +111,48 @@ export default function NotificationsPage() {
   return (
     <DashboardLayout role={user?.role || 'brand'} title="Notification Center">
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm text-body">
-            Live activity alerts across bookings, Stripe payments, overdue invoices, expiring stays, and email alerts.
-          </p>
-          <div className="flex items-center gap-2 shrink-0">
-            <Badge variant={unreadCount > 0 ? 'highlight' : 'sage'}>
-              {unreadCount} unread
-            </Badge>
-            {unreadCount > 0 && (
-              <Button size="sm" variant="outline" onClick={handleMarkAllRead}>
-                Mark All Read
-              </Button>
-            )}
-          </div>
-        </div>
+        <p className="text-sm text-body">
+          Live activity alerts across bookings, Stripe payments, overdue invoices, expiring stays, and email alerts.
+        </p>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Notifications Feed */}
         <div className="lg:col-span-2 space-y-4">
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant={!unreadOnly ? 'primary' : 'outline'}
-              onClick={() => {
-                setPage(1);
-                setUnreadOnly(false);
-              }}
-            >
-              All Alerts
-            </Button>
-            <Button
-              size="sm"
-              variant={unreadOnly ? 'primary' : 'outline'}
-              onClick={() => {
-                setPage(1);
-                setUnreadOnly(true);
-              }}
-            >
-              Unread Only
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex gap-2" role="group" aria-label="Filter notifications">
+              <Button
+                size="sm"
+                variant={!unreadOnly ? 'primary' : 'ghost'}
+                aria-pressed={!unreadOnly}
+                onClick={() => {
+                  setPage(1);
+                  setUnreadOnly(false);
+                }}
+              >
+                All Alerts
+              </Button>
+              <Button
+                size="sm"
+                variant={unreadOnly ? 'primary' : 'ghost'}
+                aria-pressed={unreadOnly}
+                onClick={() => {
+                  setPage(1);
+                  setUnreadOnly(true);
+                }}
+              >
+                Unread Only
+              </Button>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Badge variant={unreadCount > 0 ? 'highlight' : 'sage'}>
+                {unreadCount} unread
+              </Badge>
+              {unreadCount > 0 && (
+                <Button size="sm" variant="ghost" onClick={handleMarkAllRead}>
+                  Mark All Read
+                </Button>
+              )}
+            </div>
           </div>
 
           {loading ? (
@@ -167,32 +169,38 @@ export default function NotificationsPage() {
               {items.map((n) => (
                 <div
                   key={n._id}
-                  className={`p-4 flex flex-wrap items-start justify-between gap-3 ${
+                  className={`p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 ${
                     !n.read ? 'bg-sage-tint/25' : ''
                   }`}
                 >
-                  <div className="space-y-1 max-w-xl">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-heading">{n.title}</span>
                       {!n.read && <Badge variant="highlight">New</Badge>}
                       {n.emailSent && <Badge variant="sage">Email Sent</Badge>}
                     </div>
                     <p className="text-xs text-body">{n.body}</p>
-                    <p className="text-[11px] text-body">
+                    <p className="text-xs text-body">
                       {new Date(n.createdAt).toLocaleString()}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {n.link && (
-                      <Link to={n.link}>
-                        <Button size="sm" variant="outline">Open</Button>
-                      </Link>
-                    )}
+                  <div className="flex items-center justify-end gap-2 shrink-0 self-end sm:self-start">
                     {!n.read && (
                       <Button size="sm" variant="ghost" onClick={() => handleMarkRead(n._id)}>
                         Mark Read
                       </Button>
+                    )}
+                    {n.link && (
+                      <Link to={n.link}>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="bg-white border-primary/30 text-heading hover:bg-sage-tint"
+                        >
+                          Open
+                        </Button>
+                      </Link>
                     )}
                   </div>
                 </div>
@@ -207,9 +215,9 @@ export default function NotificationsPage() {
 
         {/* Email & Notification Channel Preferences */}
         <Card className="h-fit">
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
             <h2 className="font-display text-xl text-heading">Alert Preferences</h2>
-            <Badge variant={emailConfigured ? 'primary' : 'neutral'}>
+            <Badge variant={emailConfigured ? 'primary' : 'neutral'} className="shrink-0">
               {emailProvider === 'gmail_smtp' || emailConfigured
                 ? 'Gmail SMTP Active'
                 : 'In-App'}

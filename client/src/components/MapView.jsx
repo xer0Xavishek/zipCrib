@@ -1,7 +1,38 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { DHAKA_CENTER, MAP_TILE_URL, OSM_ATTRIBUTION } from '../utils/leafletSetup';
 import PricePin from './PricePin';
+
+/**
+ * Fans out overlapping markers that fall in the same coordinate bucket so
+ * neighboring price pills remain legible and individually clickable.
+ */
+function spreadOverlappingMarkers(markers) {
+  const buckets = new Map();
+  markers.forEach((m) => {
+    const key = `${Number(m.lat).toFixed(3)},${Number(m.lng).toFixed(3)}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(m);
+  });
+
+  const spread = [];
+  buckets.forEach((group) => {
+    if (group.length === 1) {
+      spread.push(group[0]);
+      return;
+    }
+    const radius = 0.0014;
+    group.forEach((m, idx) => {
+      const angle = (2 * Math.PI * idx) / group.length;
+      spread.push({
+        ...m,
+        lat: Number(m.lat) + radius * Math.sin(angle),
+        lng: Number(m.lng) + radius * Math.cos(angle),
+      });
+    });
+  });
+  return spread;
+}
 
 /**
  * Syncs Leaflet map center/zoom when parent props change after initial mount.
@@ -68,6 +99,11 @@ export default function MapView({
   className = 'h-80',
   children,
 }) {
+  const displayMarkers = useMemo(
+    () => spreadOverlappingMarkers(markers),
+    [markers]
+  );
+
   return (
     <div
       className={`w-full overflow-hidden rounded-card border border-surface-alt bg-surface-alt/40 ${className}`}
@@ -86,10 +122,15 @@ export default function MapView({
           onBoundsChange={onBoundsChange}
         />
 
-        {markers.map((m) => {
+        {displayMarkers.map((m) => {
           const pos = [m.lat, m.lng];
           if (m.price !== undefined && m.price !== null) {
-            return (
+            const displayMarkers = useMemo(
+    () => spreadOverlappingMarkers(markers),
+    [markers]
+  );
+
+  return (
               <PricePin
                 key={m.id || `${m.lat}-${m.lng}`}
                 position={pos}
@@ -103,7 +144,12 @@ export default function MapView({
             );
           }
 
-          return (
+          const displayMarkers = useMemo(
+    () => spreadOverlappingMarkers(markers),
+    [markers]
+  );
+
+  return (
             <Marker
               key={m.id || `${m.lat}-${m.lng}`}
               position={pos}

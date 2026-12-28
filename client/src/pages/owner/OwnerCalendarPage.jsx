@@ -217,24 +217,24 @@ export default function OwnerCalendarPage() {
   return (
     <DashboardLayout role="owner" title="Slots & Calendar">
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm text-body max-w-xl">
-            Define weekly drop-off and pickup windows and sync approved bookings with Google Calendar.
-          </p>
+        <p className="text-sm text-body">
+          Define weekly drop-off and pickup windows and sync approved bookings with Google Calendar.
+        </p>
 
-          <Card padding="sm" className="flex items-center gap-3 shrink-0">
-            <div>
-              <p className="text-xs font-medium text-heading">Google Calendar Sync</p>
-              <p className="text-[11px] text-body">
-                {calStatus.connected
-                  ? `Connected${calStatus.connectedEmail ? `: ${calStatus.connectedEmail}` : ''} — auto-syncs handover events & reminders`
-                  : calStatus.oauthConfigured
-                  ? 'Ready to connect your Google account'
-                  : 'OAuth client ID/secret pending in server/.env'}
-              </p>
-            </div>
+        <Card padding="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-sage-tint/25">
+          <div>
+            <p className="text-sm font-medium text-heading">Google Calendar Sync</p>
+            <p className="text-xs text-body">
+              {calStatus.connected
+                ? `Connected${calStatus.connectedEmail ? `: ${calStatus.connectedEmail}` : ''} — auto-syncs handover events & reminders`
+                : calStatus.oauthConfigured
+                ? 'Ready to connect your Google account for automatic handover & pickup reminders.'
+                : 'OAuth client ID/secret pending in server/.env'}
+            </p>
+          </div>
+          <div className="flex justify-end shrink-0">
             {calStatus.connected ? (
-              <Button variant="outline" size="sm" onClick={handleDisconnectGoogle}>
+              <Button variant="secondary" size="sm" onClick={handleDisconnectGoogle}>
                 Disconnect
               </Button>
             ) : calStatus.oauthConfigured ? (
@@ -246,8 +246,8 @@ export default function OwnerCalendarPage() {
                 Connect Google Calendar
               </Button>
             )}
-          </Card>
-        </div>
+          </div>
+        </Card>
 
       {/* Create slot */}
       <Card>
@@ -261,46 +261,50 @@ export default function OwnerCalendarPage() {
             to configure handover windows.
           </p>
         ) : (
-          <form onSubmit={handleAddSlot} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
-            <div className="lg:col-span-2">
+          <form onSubmit={handleAddSlot} className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Select
                 label="Storage Space"
+                required
                 value={listingId}
                 onChange={(e) => setListingId(e.target.value)}
                 options={listings.map((l) => ({ value: l._id, label: `${l.title} (${l.area})` }))}
               />
+              <Select
+                label="Day"
+                required
+                value={dayOfWeek}
+                onChange={(e) => setDayOfWeek(e.target.value)}
+                options={DAY_NAMES.map((d, idx) => ({ value: String(idx), label: d }))}
+              />
+              <Select
+                label="Window Type"
+                required
+                value={slotType}
+                onChange={(e) => setSlotType(e.target.value)}
+                options={[
+                  { value: 'both', label: 'Drop-off & Pickup' },
+                  { value: 'drop_off', label: 'Drop-off Only' },
+                  { value: 'pickup', label: 'Pickup Only' },
+                ]}
+              />
             </div>
-            <Select
-              label="Day"
-              value={dayOfWeek}
-              onChange={(e) => setDayOfWeek(e.target.value)}
-              options={DAY_NAMES.map((d, idx) => ({ value: String(idx), label: d }))}
-            />
-            <Select
-              label="Window Type"
-              value={slotType}
-              onChange={(e) => setSlotType(e.target.value)}
-              options={[
-                { value: 'both', label: 'Drop-off & Pickup' },
-                { value: 'drop_off', label: 'Drop-off Only' },
-                { value: 'pickup', label: 'Pickup Only' },
-              ]}
-            />
-            <Input
-              label="Start"
-              type="time"
-              required
-              value={startTime}
-              onChange={(e) => setStartTime(e.target.value)}
-            />
-            <Input
-              label="End"
-              type="time"
-              required
-              value={endTime}
-              onChange={(e) => setEndTime(e.target.value)}
-            />
-            <div className="sm:col-span-2 lg:col-span-5">
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+              <Input
+                label="Start"
+                type="time"
+                required
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+              />
+              <Input
+                label="End"
+                type="time"
+                required
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+              />
               <Input
                 label="Gate / Access Note (optional)"
                 placeholder="e.g. Gate 2 service lift open, call caretaker Rahim"
@@ -308,9 +312,12 @@ export default function OwnerCalendarPage() {
                 onChange={(e) => setNote(e.target.value)}
               />
             </div>
-            <Button type="submit" loading={savingSlot}>
-              Add Slot
-            </Button>
+
+            <div className="flex justify-start pt-3 border-t border-surface-alt">
+              <Button type="submit" loading={savingSlot}>
+                Add Slot
+              </Button>
+            </div>
           </form>
         )}
       </Card>
@@ -355,13 +362,20 @@ export default function OwnerCalendarPage() {
                         {slot.isBlocked ? 'Paused' : 'Active'}
                       </Badge>
                     </td>
-                    <td className="py-3 text-right space-x-2">
-                      <Button size="sm" variant="outline" onClick={() => handleToggleBlock(slot)}>
-                        {slot.isBlocked ? 'Activate' : 'Pause'}
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => handleDeleteSlot(slot._id)}>
-                        Remove
-                      </Button>
+                    <td className="py-3 text-right">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        <Button size="sm" variant="secondary" onClick={() => handleToggleBlock(slot)}>
+                          {slot.isBlocked ? 'Activate' : 'Pause'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-error hover:bg-error/10"
+                          onClick={() => handleDeleteSlot(slot._id)}
+                        >
+                          Remove
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -429,12 +443,12 @@ export default function OwnerCalendarPage() {
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Button size="sm" variant="outline" onClick={() => openReschedule(b)}>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button size="sm" variant="secondary" onClick={() => openReschedule(b)}>
                       Reschedule
                     </Button>
                     <Link to={`/bookings/${b._id}`}>
-                      <Button size="sm" variant="ghost">Open Booking</Button>
+                      <Button size="sm" variant="secondary">Open Booking</Button>
                     </Link>
                   </div>
                 </div>
@@ -499,7 +513,7 @@ export default function OwnerCalendarPage() {
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setEditingBooking(null)}>
+            <Button type="button" variant="ghost" onClick={() => setEditingBooking(null)}>
               Cancel
             </Button>
             <Button type="submit" loading={rescheduling}>
