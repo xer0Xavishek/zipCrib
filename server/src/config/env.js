@@ -8,6 +8,10 @@
  */
 require('dotenv').config();
 
+if (!process.env.CLIENT_URL && process.env.RENDER_EXTERNAL_URL) {
+  process.env.CLIENT_URL = process.env.RENDER_EXTERNAL_URL;
+}
+
 const REQUIRED = ['MONGODB_URI', 'JWT_SECRET', 'CLIENT_URL'];
 
 for (const key of REQUIRED) {

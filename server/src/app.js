@@ -9,8 +9,10 @@
 
 // Load and validate env vars before anything else.
 // This will throw at startup if a required variable is missing.
-const { CLIENT_URL } = require('./config/env');
+const { CLIENT_URL, NODE_ENV } = require('./config/env');
 
+const fs           = require('fs');
+const path         = require('path');
 const express      = require('express');
 const cors         = require('cors');
 const cookieParser = require('cookie-parser');
@@ -24,8 +26,16 @@ const healthRouter      = require('./routes/health');
 
 const app = express();
 
+// Trust Render / reverse-proxy TLS headers so secure cookies & req.protocol work
+app.set('trust proxy', 1);
+
 // ── Security headers ──────────────────────────────────────────────────────────
-app.use(helmet());
+// Disable strict default CSP so served SPA can load Cloudinary, OSM tiles,
+// Google Fonts, and Stripe Checkout assets without being blocked.
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginEmbedderPolicy: false,
+}));
 
 // ── CORS ──────────────────────────────────────────────────────────────────────
 // Why: credentials:true is required so the browser sends the httpOnly JWT
@@ -77,6 +87,17 @@ app.use('/api/cron',            require('./routes/cron'));
 app.use('/api', (req, res) => {
   res.status(404).json({ success: false, message: 'Route not found' });
 });
+
+// ── Serve built React client on single-service hosts (e.g. Render.com) ────────
+const clientDistPath = path.resolve(__dirname, '../../client/dist');
+const clientIndexPath = path.join(clientDistPath, 'index.html');
+if (NODE_ENV === 'production' && fs.existsSync(clientIndexPath)) {
+  app.use(express.static(clientDistPath, { maxAge: '1d' }));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    return res.sendFile(clientIndexPath);
+  });
+}
 
 // ── Central error handler (must be last middleware) ───────────────────────────
 app.use(errorHandler);
