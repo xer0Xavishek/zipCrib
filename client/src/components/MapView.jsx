@@ -144,12 +144,7 @@ export default function MapView({
         {displayMarkers.map((m) => {
           const pos = [m.lat, m.lng];
           if (m.price !== undefined && m.price !== null) {
-            const displayMarkers = useMemo(
-    () => spreadOverlappingMarkers(markers),
-    [markers]
-  );
-
-  return (
+            return (
               <PricePin
                 key={m.id || `${m.lat}-${m.lng}`}
                 position={pos}
@@ -163,12 +158,7 @@ export default function MapView({
             );
           }
 
-          const displayMarkers = useMemo(
-    () => spreadOverlappingMarkers(markers),
-    [markers]
-  );
-
-  return (
+          return (
             <Marker
               key={m.id || `${m.lat}-${m.lng}`}
               position={pos}
