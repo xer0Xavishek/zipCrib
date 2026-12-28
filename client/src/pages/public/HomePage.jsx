@@ -219,7 +219,7 @@ export default function HomePage() {
         <div className="relative z-10 mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
             <Badge variant="highlight" className="px-3.5 py-1 font-semibold shadow-sm">
-              Dhaka Micro-Warehousing · BDT (৳)
+              Micro-Warehousing
             </Badge>
             <h1 className="mt-4 font-display text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight text-heading">
               Ground-floor storage right where your customers are.
@@ -247,7 +247,7 @@ export default function HomePage() {
                 aria-controls="panel-hero-search"
                 onClick={() => setSearchMode('filters')}
               >
-                Filter by area &amp; size
+                Filter
               </Button>
               <Button
                 type="button"
@@ -259,7 +259,7 @@ export default function HomePage() {
                 aria-controls="panel-hero-search"
                 onClick={() => setSearchMode('ai')}
               >
-                AI Matchmaker (EN / বাংলা / Banglish)
+                AI Matchmaker
               </Button>
             </div>
 
