@@ -11,18 +11,18 @@
 // This will throw at startup if a required variable is missing.
 const { CLIENT_URL, NODE_ENV } = require('./config/env');
 
-const fs           = require('fs');
-const path         = require('path');
-const express      = require('express');
-const cors         = require('cors');
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const cors = require('cors');
 const cookieParser = require('cookie-parser');
-const helmet       = require('helmet');
+const helmet = require('helmet');
 
 const { requestLogger } = require('./middleware/requestLogger');
-const { errorHandler }  = require('./middleware/errorHandler');
-const asyncHandler      = require('./utils/asyncHandler');
+const { errorHandler } = require('./middleware/errorHandler');
+const asyncHandler = require('./utils/asyncHandler');
 const paymentController = require('./controllers/paymentController');
-const healthRouter      = require('./routes/health');
+const healthRouter = require('./routes/health');
 
 const app = express();
 
@@ -41,7 +41,7 @@ app.use(helmet({
 // Why: credentials:true is required so the browser sends the httpOnly JWT
 // cookie.  origin must be explicit (not '*') when credentials are enabled.
 app.use(cors({
-  origin:      CLIENT_URL,
+  origin: CLIENT_URL,
   credentials: true,
 }));
 
@@ -61,27 +61,27 @@ app.use(express.json({ limit: '12mb' }));
 app.use(requestLogger);
 
 // ── Routes ────────────────────────────────────────────────────────────────────
-app.use('/api/health',          healthRouter);
-app.use('/api/auth',            require('./routes/auth'));
-app.use('/api/admin',           require('./routes/admin'));
-app.use('/api/listings',        require('./routes/listings'));
-app.use('/api/bookings',        require('./routes/bookings'));
-app.use('/api/inventory',       require('./routes/inventory'));
-app.use('/api/ai',              require('./routes/ai'));
-app.use('/api/payments',        require('./routes/payments'));
-app.use('/api/reviews',         require('./routes/reviews'));
+app.use('/api/health', healthRouter);
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api/admin', require('./routes/admin'));
+app.use('/api/listings', require('./routes/listings'));
+app.use('/api/bookings', require('./routes/bookings'));
+app.use('/api/inventory', require('./routes/inventory'));
+app.use('/api/ai', require('./routes/ai'));
+app.use('/api/payments', require('./routes/payments'));
+app.use('/api/reviews', require('./routes/reviews'));
 app.use('/api/seasonal-events', require('./routes/seasonalEvents'));
-app.use('/api/couriers',        require('./routes/couriers'));
-app.use('/api/geo',             require('./routes/geo'));
-app.use('/api/calendar',        require('./routes/calendar'));
-app.use('/api/earnings',        require('./routes/earnings'));
-app.use('/api/wishlist',        require('./routes/wishlist'));
-app.use('/api/saved-searches',  require('./routes/savedSearches'));
-app.use('/api/agreements',      require('./routes/agreements'));
-app.use('/api/invoices',        require('./routes/invoices'));
-app.use('/api/notifications',   require('./routes/notifications'));
-app.use('/api/disputes',        require('./routes/disputes'));
-app.use('/api/cron',            require('./routes/cron'));
+app.use('/api/couriers', require('./routes/couriers'));
+app.use('/api/geo', require('./routes/geo'));
+app.use('/api/calendar', require('./routes/calendar'));
+app.use('/api/earnings', require('./routes/earnings'));
+app.use('/api/wishlist', require('./routes/wishlist'));
+app.use('/api/saved-searches', require('./routes/savedSearches'));
+app.use('/api/agreements', require('./routes/agreements'));
+app.use('/api/invoices', require('./routes/invoices'));
+app.use('/api/notifications', require('./routes/notifications'));
+app.use('/api/disputes', require('./routes/disputes'));
+app.use('/api/cron', require('./routes/cron'));
 
 // ── 404 for unknown /api paths ────────────────────────────────────────────────
 app.use('/api', (req, res) => {
