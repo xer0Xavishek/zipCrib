@@ -30,11 +30,12 @@ const app = express();
 app.set('trust proxy', 1);
 
 // ── Security headers ──────────────────────────────────────────────────────────
-// Disable strict default CSP so served SPA can load Cloudinary, OSM tiles,
-// Google Fonts, and Stripe Checkout assets without being blocked.
+// Disable strict default CSP and override Helmet's no-referrer default so
+// OpenStreetMap tile requests always receive a valid origin Referer header.
 app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginEmbedderPolicy: false,
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
 }));
 
 // ── CORS ──────────────────────────────────────────────────────────────────────

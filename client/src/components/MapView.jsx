@@ -1,6 +1,12 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
-import { DHAKA_CENTER, MAP_TILE_URL, OSM_ATTRIBUTION } from '../utils/leafletSetup';
+import {
+  DHAKA_CENTER,
+  FALLBACK_MAP_TILE_URL,
+  FALLBACK_OSM_ATTRIBUTION,
+  MAP_TILE_URL,
+  OSM_ATTRIBUTION,
+} from '../utils/leafletSetup';
 import PricePin from './PricePin';
 
 /**
@@ -99,6 +105,8 @@ export default function MapView({
   className = 'h-80',
   children,
 }) {
+  const [useFallbackTiles, setUseFallbackTiles] = useState(false);
+
   const displayMarkers = useMemo(
     () => spreadOverlappingMarkers(markers),
     [markers]
@@ -114,7 +122,18 @@ export default function MapView({
         scrollWheelZoom
         className="h-full w-full"
       >
-        <TileLayer url={MAP_TILE_URL} attribution={OSM_ATTRIBUTION} />
+        <TileLayer
+          key={useFallbackTiles ? 'carto' : 'osm'}
+          url={useFallbackTiles ? FALLBACK_MAP_TILE_URL : MAP_TILE_URL}
+          attribution={useFallbackTiles ? FALLBACK_OSM_ATTRIBUTION : OSM_ATTRIBUTION}
+          eventHandlers={
+            !useFallbackTiles
+              ? {
+                  tileerror: () => setUseFallbackTiles(true),
+                }
+              : undefined
+          }
+        />
         <MapViewController
           center={center}
           zoom={zoom}
