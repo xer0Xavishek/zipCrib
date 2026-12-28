@@ -3,7 +3,7 @@ services:
     name: zipcrib
     runtime: node
     plan: free
-    buildCommand: npm install --prefix client && npm install --prefix server && npm run build --prefix client
+    buildCommand: NODE_ENV=development npm --prefix client install && npm --prefix server install --omit=dev && NODE_ENV=production npm --prefix client run build
     startCommand: npm start --prefix server
     healthCheckPath: /api/health
     envVars:
