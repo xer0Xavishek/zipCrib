@@ -129,7 +129,7 @@ export default function OwnerEarningsPage() {
               <p className="mt-1 font-display text-2xl text-heading">
                 ৳{(summary.netEarnings || 0).toLocaleString()}
               </p>
-              <p className="mt-1 text-[11px] text-body">
+              <p className="mt-1 text-xs text-body">
                 Gross ৳{(summary.grossRent || 0).toLocaleString()} · Fees ৳{(summary.platformFees || 0).toLocaleString()}
               </p>
             </Card>
@@ -139,7 +139,7 @@ export default function OwnerEarningsPage() {
               <p className="mt-1 font-display text-2xl text-primary">
                 ৳{(summary.availableBalance || 0).toLocaleString()}
               </p>
-              <p className="mt-1 text-[11px] text-body">
+              <p className="mt-1 text-xs text-body">
                 Pending payouts: ৳{(summary.pendingPayouts || 0).toLocaleString()}
               </p>
             </Card>
@@ -147,7 +147,7 @@ export default function OwnerEarningsPage() {
             <Card className="flex flex-col justify-between min-h-[104px]">
               <p className="text-xs text-body">Portfolio Occupancy</p>
               <p className="mt-1 font-display text-2xl text-heading">{summary.occupancyRate}%</p>
-              <p className="mt-1 text-[11px] text-body">
+              <p className="mt-1 text-xs text-body">
                 {summary.occupiedSqFt} / {summary.totalCapacitySqFt} sq ft active ({summary.activeBookingsCount} bookings)
               </p>
             </Card>
@@ -157,7 +157,7 @@ export default function OwnerEarningsPage() {
               <p className="mt-1 font-display text-2xl text-heading">
                 ৳{(summary.heldDeposits || 0).toLocaleString()}
               </p>
-              <p className="mt-1 text-[11px] text-body">Refundable upon check-out inspection</p>
+              <p className="mt-1 text-xs text-body">Refundable upon check-out inspection</p>
             </Card>
           </div>
         )}
@@ -176,7 +176,7 @@ export default function OwnerEarningsPage() {
             const pct = Math.max(4, Math.round(((bucket.earnings || 0) / maxChartValue) * 100));
             return (
               <div key={bucket.monthKey} className="flex flex-col items-center justify-end h-full gap-1.5">
-                <span className="text-[11px] font-medium text-heading">
+                <span className="text-xs font-medium text-heading">
                   {bucket.earnings > 0 ? `৳${bucket.earnings.toLocaleString()}` : '৳0'}
                 </span>
                 <div className="w-full max-w-[44px] flex-1 flex items-end">
@@ -188,7 +188,7 @@ export default function OwnerEarningsPage() {
                     title={`${bucket.label}: ৳${bucket.earnings.toLocaleString()} (${bucket.bookingsCount} payments)`}
                   />
                 </div>
-                <span className="text-[11px] text-body">{bucket.label}</span>
+                <span className="text-xs text-body">{bucket.label}</span>
               </div>
             );
           })}
@@ -201,7 +201,7 @@ export default function OwnerEarningsPage() {
           <div>
             <h2 className="font-display text-xl text-heading">Seasonal Pricing Recommendations</h2>
             <p className="text-xs text-body">
-              Computed from the seasonal demand calendar (Eid, Pohela Boishakh, Durga Puja, Christmas) and each listing&apos;s historical occupancy.
+              Computed once from upcoming Bangladesh peak events and each space&apos;s historical occupancy (high occupancy applies full market uplift; newer spaces use a competitive scaled adjustment).
             </p>
           </div>
           {events[0] && (
@@ -232,42 +232,49 @@ export default function OwnerEarningsPage() {
           />
         ) : (
           <div className="space-y-3">
-            {suggestions.map((s) => (
-              <div
-                key={s.listingId}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-surface-alt p-4"
-              >
-                <div className="max-w-xl space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-heading">{s.title}</span>
-                    <Badge variant="neutral">{s.area}</Badge>
-                    <Badge variant="sage">{s.pastOccupancyPct}% historical occupancy</Badge>
-                  </div>
-                  <p className="text-xs text-body">{s.rationale}</p>
-                </div>
-
-                <div className="flex items-center gap-4">
-                  <div className="text-right">
-                    <p className="text-xs text-body">Current: ৳{s.currentRent.toLocaleString()}</p>
-                    <p className="font-display text-lg text-primary">
-                      Suggested: ৳{s.suggestedRent.toLocaleString()}{' '}
-                      {s.recommendedUpliftPercent > 0 && (
-                        <span className="text-xs">(+{s.recommendedUpliftPercent}%)</span>
-                      )}
+            {suggestions.map((s) => {
+              const delta = s.suggestedRent - s.currentRent;
+              return (
+                <div
+                  key={s.listingId}
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-surface-alt p-4"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-heading">{s.title}</span>
+                      <Badge variant="neutral">{s.area}</Badge>
+                      <Badge variant="sage">{s.pastOccupancyPct}% historical occupancy</Badge>
+                    </div>
+                    <p className="text-xs text-body">
+                      {delta > 0
+                        ? `Recommended adjustment: +৳${delta.toLocaleString()} (+${s.recommendedUpliftPercent}%) ahead of upcoming peak demand.`
+                        : 'Current rent is already aligned with upcoming seasonal demand.'}
                     </p>
                   </div>
-                  {s.suggestedRent !== s.currentRent && (
-                    <Button
-                      size="sm"
-                      loading={applyingId === s.listingId}
-                      onClick={() => handleApplySuggestion(s)}
-                    >
-                      Apply Rate
-                    </Button>
-                  )}
+
+                  <div className="flex items-center gap-4 shrink-0">
+                    <div className="text-right">
+                      <p className="text-xs text-body">Current: ৳{s.currentRent.toLocaleString()}</p>
+                      <p className="font-display text-lg text-primary">
+                        Suggested: ৳{s.suggestedRent.toLocaleString()}{' '}
+                        {s.recommendedUpliftPercent > 0 && (
+                          <span className="text-xs">(+{s.recommendedUpliftPercent}%)</span>
+                        )}
+                      </p>
+                    </div>
+                    {s.suggestedRent !== s.currentRent && (
+                      <Button
+                        loading={applyingId === s.listingId}
+                        onClick={() => handleApplySuggestion(s)}
+                        className="shrink-0"
+                      >
+                        Apply Rate
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Card>

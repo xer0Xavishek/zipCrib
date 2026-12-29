@@ -43,6 +43,7 @@ async function getCalendarStatus(req, res) {
     data: {
       oauthConfigured: isCalendarOAuthConfigured(),
       connected: Boolean(req.user.calendarConnected || req.user.googleCalendarTokens?.accessToken),
+      connectedEmail: req.user.googleCalendarTokens?.email || '',
     },
   });
 }
@@ -118,6 +119,27 @@ async function googleCalendarCallback(req, res) {
   try {
     const tokens = await exchangeCalendarCode(code, getCalendarRedirectUri(req));
     await User.findByIdAndUpdate(parsed.userId, { googleCalendarTokens: tokens });
+
+    // If the user connected from a specific approved/active booking page, sync it right away.
+    const bookingMatch = /^\/bookings\/([a-f0-9]{24})/i.exec(parsed.returnPath || '');
+    if (bookingMatch) {
+      try {
+        const booking = await Booking.findById(bookingMatch[1])
+          .populate('listing', 'title area address')
+          .populate('brand', 'name email')
+          .populate('owner', 'name email');
+        if (booking && ['approved', 'active'].includes(booking.status)) {
+          await syncBookingCalendarEvents(booking, booking.listing, {
+            owner: booking.owner,
+            brand: booking.brand,
+          });
+          return res.redirect(`${backUrl}?calendar=connected&synced=1`);
+        }
+      } catch (syncErr) {
+        console.warn('Auto-sync after calendar OAuth failed:', syncErr.message);
+      }
+    }
+
     return res.redirect(`${backUrl}?calendar=connected`);
   } catch (err) {
     console.warn('Calendar OAuth callback error:', err.message);
@@ -276,25 +298,56 @@ async function rescheduleBookingHandover(req, res) {
   }
 
   if (handoverDate || handoverStartTime || handoverEndTime) {
-    booking.handoverSlot = {
-      date: handoverDate ? new Date(handoverDate) : booking.handoverSlot?.date || booking.startDate,
+    const parsedHandoverDate = handoverDate
+      ? (/^\d{4}-\d{2}-\d{2}$/.test(String(handoverDate).trim())
+        ? new Date(`${String(handoverDate).trim()}T00:00:00.000Z`)
+        : new Date(handoverDate))
+      : booking.handoverSlot?.date || booking.startDate;
+    const nextHandover = {
+      date: parsedHandoverDate,
       startTime: handoverStartTime || booking.handoverSlot?.startTime || '10:00',
       endTime: handoverEndTime || booking.handoverSlot?.endTime || '11:00',
     };
+    if (Number.isNaN(new Date(nextHandover.date).getTime())) {
+      return res.status(400).json({ success: false, message: 'Invalid drop-off date' });
+    }
+    if (nextHandover.endTime <= nextHandover.startTime) {
+      return res.status(400).json({ success: false, message: 'Drop-off end time must be after start time' });
+    }
+    booking.handoverSlot = nextHandover;
   }
 
   if (pickupDate || pickupStartTime || pickupEndTime) {
-    booking.pickupSlot = {
-      date: pickupDate ? new Date(pickupDate) : booking.pickupSlot?.date || booking.endDate,
+    const parsedPickupDate = pickupDate
+      ? (/^\d{4}-\d{2}-\d{2}$/.test(String(pickupDate).trim())
+        ? new Date(`${String(pickupDate).trim()}T00:00:00.000Z`)
+        : new Date(pickupDate))
+      : booking.pickupSlot?.date || booking.endDate;
+    const nextPickup = {
+      date: parsedPickupDate,
       startTime: pickupStartTime || booking.pickupSlot?.startTime || '15:00',
       endTime: pickupEndTime || booking.pickupSlot?.endTime || '16:00',
     };
+    if (Number.isNaN(new Date(nextPickup.date).getTime())) {
+      return res.status(400).json({ success: false, message: 'Invalid pickup date' });
+    }
+    if (nextPickup.endTime <= nextPickup.startTime) {
+      return res.status(400).json({ success: false, message: 'Pickup end time must be after start time' });
+    }
+    booking.pickupSlot = nextPickup;
   }
+
+  const hDateLabel = booking.handoverSlot?.date
+    ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date(booking.handoverSlot.date))
+    : '';
+  const pDateLabel = booking.pickupSlot?.date
+    ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date(booking.pickupSlot.date))
+    : '';
 
   booking.statusHistory.push({
     status: booking.status,
     by: req.user._id,
-    note: `Handover rescheduled (${booking.handoverSlot?.startTime || '10:00'}–${booking.handoverSlot?.endTime || '11:00'})`,
+    note: `Handover rescheduled (Drop-off: ${hDateLabel} ${booking.handoverSlot?.startTime || '10:00'}–${booking.handoverSlot?.endTime || '11:00'}, Pickup: ${pDateLabel} ${booking.pickupSlot?.startTime || '15:00'}–${booking.pickupSlot?.endTime || '16:00'})`,
   });
   await booking.save();
 
@@ -308,18 +361,33 @@ async function rescheduleBookingHandover(req, res) {
     userId: targetUser,
     type: 'handover_rescheduled',
     title: 'Handover schedule updated',
-    body: `${req.user.name} updated the drop-off/pickup schedule for ${booking.listing?.title || 'your booking'}.`,
+    body: `${req.user.name} updated the schedule for ${booking.listing?.title || 'your booking'} — Drop-off: ${hDateLabel} (${booking.handoverSlot?.startTime || '10:00'}–${booking.handoverSlot?.endTime || '11:00'}), Pickup: ${pDateLabel} (${booking.pickupSlot?.startTime || '15:00'}–${booking.pickupSlot?.endTime || '16:00'}).`,
     link: `/bookings/${booking._id}`,
     sendEmail: true,
   });
 
+  const syncErrors = [calendarSync.ownerError, calendarSync.brandError, calendarSync.skippedReason].filter(Boolean);
+  let message = 'Handover schedule updated and synced to Google Calendar';
+  if (calendarSync.ownerSynced && calendarSync.brandSynced) {
+    message = 'Handover schedule updated and synced to both Google Calendars';
+  } else if (calendarSync.ownerSynced) {
+    message = calendarSync.brandConnected
+      ? 'Updated and synced to Owner calendar (Brand calendar failed — reconnect needed)'
+      : 'Updated and synced to Owner calendar (Brand Google Calendar not connected yet)';
+  } else if (calendarSync.brandSynced) {
+    message = calendarSync.ownerConnected
+      ? 'Updated and synced to Brand calendar (Owner calendar failed — reconnect needed)'
+      : 'Updated and synced to Brand calendar (Owner Google Calendar not connected yet)';
+  } else if (syncErrors.length > 0) {
+    message = `Notification sent, but Google Calendar sync failed: ${syncErrors[0]}`;
+  } else {
+    message = 'Handover schedule updated & notification sent (connect Google Calendar to sync events)';
+  }
+
   return res.json({
     success: true,
     data: { booking, calendarSync },
-    message:
-      calendarSync.ownerSynced || calendarSync.brandSynced
-        ? 'Handover schedule updated and synced to Google Calendar'
-        : 'Handover schedule updated',
+    message,
   });
 }
 

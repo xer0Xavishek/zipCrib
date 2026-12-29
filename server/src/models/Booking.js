@@ -117,6 +117,11 @@ const bookingSchema = new mongoose.Schema(
       brandHandoverEventId: { type: String, default: '' },
       ownerPickupEventId: { type: String, default: '' },
       brandPickupEventId: { type: String, default: '' },
+      ownerHandoverLink: { type: String, default: '' },
+      brandHandoverLink: { type: String, default: '' },
+      ownerPickupLink: { type: String, default: '' },
+      brandPickupLink: { type: String, default: '' },
+      lastSyncedAt: { type: Date },
     },
     statusHistory: [
       {

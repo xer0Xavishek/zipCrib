@@ -15,7 +15,7 @@ export default function Badge({ variant = 'sage', className = '', children }) {
     sage: 'bg-sage-tint text-heading border-sage-fill/60',
     primary: 'bg-primary text-white border-transparent',
     neutral: 'bg-surface-alt text-heading border-surface-alt',
-    highlight: 'bg-highlight/10 text-highlight border-highlight/30',
+    highlight: 'bg-[#FFF3EC] text-[#9A340A] border-highlight/40',
     error: 'bg-error/10 text-error border-error/30',
   };
 

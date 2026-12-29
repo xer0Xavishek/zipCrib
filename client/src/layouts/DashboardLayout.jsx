@@ -87,7 +87,7 @@ export default function DashboardLayout({
     }`;
 
   const renderNavLinks = (onSelect) => (
-    <nav aria-label="Dashboard navigation" className="flex flex-col gap-1">
+    <nav aria-label="Dashboard navigation" className="flex flex-col gap-2">
       {links.map((item) => (
         <NavLink key={item.to} to={item.to} onClick={onSelect} className={linkClass}>
           <span className="flex items-center gap-2.5 min-w-0">
@@ -97,7 +97,7 @@ export default function DashboardLayout({
             <span className="truncate">{item.label}</span>
           </span>
           {item.showUnread && unreadCount > 0 && (
-            <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+            <span className="rounded-full bg-highlight px-2 py-0.5 text-xs font-semibold leading-none text-white">
               {unreadCount > 99 ? '99+' : unreadCount}
             </span>
           )}
@@ -107,9 +107,9 @@ export default function DashboardLayout({
   );
 
   return (
-    <div className="min-h-screen md:h-screen md:overflow-hidden flex bg-bg text-body">
-      {/* Desktop Fixed Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:h-full md:flex-col md:shrink-0 border-r border-surface-alt bg-white overflow-hidden">
+    <div className="min-h-screen flex bg-bg text-body">
+      {/* Desktop Sticky Sidebar */}
+      <aside className="hidden md:flex md:w-64 md:sticky md:top-0 md:h-screen md:flex-col md:shrink-0 border-r border-surface-alt bg-white overflow-y-auto">
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-surface-alt px-5">
           <Link to="/" className="font-display text-2xl font-semibold text-heading">
             ZipCrib
@@ -119,33 +119,27 @@ export default function DashboardLayout({
           </span>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3.5">{renderNavLinks()}</div>
+        <div className="p-3.5">{renderNavLinks()}</div>
 
-        {/* Pinned Sidebar Footer */}
-        <div className="shrink-0 border-t border-surface-alt p-3.5 space-y-1.5">
+        {/* Account Footer grouped directly beneath workspace nav */}
+        <div className="shrink-0 border-t border-surface-alt p-3.5 space-y-1">
           {user && (
-            <div className="px-2 py-1">
+            <div className="px-3 py-1.5">
               <p className="truncate text-sm font-medium text-heading">{user.name}</p>
               {user.email && <p className="truncate text-xs text-body">{user.email}</p>}
             </div>
           )}
-          <Link
-            to="/profile"
-            className="block rounded-lg px-3 py-1.5 text-sm text-body hover:bg-surface-alt/60 hover:text-heading"
-          >
-            Profile settings
-          </Link>
-          <Link
-            to="/explore"
-            className="block rounded-lg px-3 py-1.5 text-sm text-body hover:bg-surface-alt/60 hover:text-heading"
-          >
-            Explore public spaces
-          </Link>
+          <NavLink to="/profile" className={linkClass}>
+            <span className="flex items-center gap-2.5 min-w-0">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sage-fill" aria-hidden="true" />
+              <span className="truncate">Profile settings</span>
+            </span>
+          </NavLink>
           {canLogout && (
             <button
               type="button"
               onClick={handleLogout}
-              className="w-full text-left rounded-lg px-3 py-1.5 text-sm font-medium text-error hover:bg-error/10 transition-colors duration-150"
+              className="w-full text-left rounded-lg px-3 py-2 text-sm font-medium text-error hover:bg-error/10 transition-colors duration-150"
             >
               Log out
             </button>
@@ -154,9 +148,9 @@ export default function DashboardLayout({
       </aside>
 
       {/* Main Column */}
-      <div className="flex flex-1 flex-col min-w-0 md:h-full md:overflow-hidden">
+      <div className="flex flex-1 flex-col min-w-0">
         {/* Pinned Top Bar */}
-        <header className="sticky md:static top-0 z-30 shrink-0 flex h-14 items-center justify-between border-b border-surface-alt bg-bg/95 px-4 sm:px-6 backdrop-blur-sm">
+        <header className="sticky top-0 z-30 shrink-0 flex h-14 items-center border-b border-surface-alt bg-bg/95 px-4 sm:px-6 backdrop-blur-sm">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -168,21 +162,25 @@ export default function DashboardLayout({
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
-            <h1 className="font-display text-xl font-medium text-heading truncate">
-              {title || `${effectiveRole.charAt(0).toUpperCase() + effectiveRole.slice(1)} Workspace`}
-            </h1>
+            <nav aria-label="Breadcrumb" className="flex items-center gap-2 min-w-0">
+              <Link
+                to="/explore"
+                className="hidden sm:inline-flex shrink-0 items-center text-xs font-medium text-primary hover:text-primary-hover"
+              >
+                Explore
+              </Link>
+              <span aria-hidden="true" className="hidden sm:inline text-xs text-body/60">
+                /
+              </span>
+              <h1 className="font-display text-2xl font-semibold text-heading truncate">
+                {title || `${effectiveRole.charAt(0).toUpperCase() + effectiveRole.slice(1)} Workspace`}
+              </h1>
+            </nav>
           </div>
-
-          <Link
-            to="/explore"
-            className="hidden sm:inline-flex shrink-0 text-xs font-medium text-primary hover:text-primary-hover"
-          >
-            ← Back to Explore
-          </Link>
         </header>
 
-        {/* Scrollable Workspace Content */}
-        <main className="flex-1 md:overflow-y-auto p-4 pb-24 sm:p-5 md:pb-6">
+        {/* Workspace Content */}
+        <main className="flex-1 p-4 pb-24 sm:p-5 md:pb-6">
           <div className="mx-auto max-w-6xl">{children}</div>
         </main>
       </div>
@@ -222,18 +220,27 @@ export default function DashboardLayout({
             <div className="flex-1 overflow-y-auto py-4">
               {renderNavLinks(() => setDrawerOpen(false))}
             </div>
-            {canLogout && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDrawerOpen(false);
-                  handleLogout();
-                }}
-                className="rounded-lg px-3 py-2 text-left text-sm font-medium text-error hover:bg-error/10"
+            <div className="border-t border-surface-alt pt-2 space-y-1">
+              <NavLink
+                to="/profile"
+                onClick={() => setDrawerOpen(false)}
+                className={linkClass}
               >
-                Log out
-              </button>
-            )}
+                <span>Profile settings</span>
+              </NavLink>
+              {canLogout && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    handleLogout();
+                  }}
+                  className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-error hover:bg-error/10"
+                >
+                  Log out
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

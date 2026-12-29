@@ -171,7 +171,7 @@ export default function ProfilePage() {
             )}
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-2xl text-heading">{user?.name}</h2>
+                <h2 className="font-display text-xl font-medium text-heading">{user?.name}</h2>
                 <Badge variant="sage" className="capitalize">
                   {user?.role}
                 </Badge>
@@ -188,9 +188,9 @@ export default function ProfilePage() {
         </Card>
 
         {/* Google Calendar Sync (Feature 3.1 — available for both Owners & Brands) */}
-        <Card className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-2">
+        <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-display text-lg text-heading">Google Calendar Handover Sync</h3>
               <Badge variant={calStatus.connected || user?.calendarConnected ? 'primary' : 'neutral'}>
                 {calStatus.connected || user?.calendarConnected ? 'Connected' : 'Not Connected'}
@@ -200,24 +200,26 @@ export default function ProfilePage() {
               Automatically receive drop-off and pickup handover events with 24h email &amp; 1h reminders when bookings are approved or rescheduled.
             </p>
           </div>
-          {calStatus.connected || user?.calendarConnected ? (
-            <Button size="sm" variant="outline" onClick={handleDisconnectCalendar}>
-              Disconnect Calendar
-            </Button>
-          ) : calStatus.oauthConfigured ? (
-            <a href={`${API_BASE}/api/calendar/connect?returnTo=${encodeURIComponent('/profile')}`}>
-              <Button size="sm">Connect Google Calendar</Button>
-            </a>
-          ) : (
-            <Button size="sm" disabled>
-              Connect Google Calendar
-            </Button>
-          )}
+          <div className="flex w-full sm:w-auto justify-end shrink-0">
+            {calStatus.connected || user?.calendarConnected ? (
+              <Button size="sm" variant="secondary" onClick={handleDisconnectCalendar}>
+                Disconnect Calendar
+              </Button>
+            ) : calStatus.oauthConfigured ? (
+              <a href={`${API_BASE}/api/calendar/connect?returnTo=${encodeURIComponent('/profile')}`}>
+                <Button size="sm">Connect Google Calendar</Button>
+              </a>
+            ) : (
+              <Button size="sm" disabled>
+                Connect Google Calendar
+              </Button>
+            )}
+          </div>
         </Card>
 
         {/* Profile details + Avatar upload */}
         <Card>
-          <h3 className="font-display text-xl text-heading mb-4">Personal Information</h3>
+          <h3 className="font-display text-lg text-heading mb-4">Personal Information</h3>
           <form onSubmit={handleProfileSubmit} className="space-y-4">
             <div className="flex flex-col gap-1">
               <label htmlFor="avatar-upload" className="text-sm font-medium text-heading">
@@ -265,7 +267,7 @@ export default function ProfilePage() {
 
         {/* Password form */}
         <Card>
-          <h3 className="font-display text-xl text-heading mb-1">
+          <h3 className="font-display text-lg text-heading mb-1">
             {user?.hasPassword ? 'Change Password' : 'Set Local Password'}
           </h3>
           <p className="text-xs text-body mb-4">
@@ -308,7 +310,7 @@ export default function ProfilePage() {
             </div>
 
             <div className="flex justify-end">
-              <Button type="submit" variant="secondary" loading={savingPassword}>
+              <Button type="submit" loading={savingPassword}>
                 Update password
               </Button>
             </div>
@@ -319,7 +321,7 @@ export default function ProfilePage() {
         <Card className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="font-display text-xl text-heading">Zip Trust Score Breakdown</h3>
+              <h3 className="font-display text-lg text-heading">Zip Trust Score Breakdown</h3>
               <p className="text-xs text-body">
                 Based on {trustBreakdown?.reviewCount ?? user?.trustBreakdown?.reviewCount ?? 0} verified post-booking reviews.
               </p>
