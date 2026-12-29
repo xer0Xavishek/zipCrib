@@ -1,6 +1,10 @@
 'use strict';
+const dns = require('dns');
 const mongoose = require('mongoose');
 const { MONGODB_URI } = require('./env');
+
+const FALLBACK_DNS_SERVERS = ['8.8.8.8', '1.1.1.1'];
+let appliedDnsFallback = false;
 
 /**
  * Cached Mongoose connection.
@@ -19,9 +23,26 @@ if (!cached) {
   cached = global._mongooseCache = { conn: null, promise: null };
 }
 
+function shouldUseFallbackDns() {
+  if (appliedDnsFallback) return false;
+  if (!MONGODB_URI || !MONGODB_URI.startsWith('mongodb+srv://')) return false;
+  const servers = dns.getServers();
+  return servers.length > 0 && servers.every((s) => s === '127.0.0.1' || s === '::1');
+}
+
 async function connectDB() {
   // Return the existing open connection immediately.
   if (cached.conn) return cached.conn;
+
+  // On Windows Node 22/24 builds, dns.getServers() often defaults to ['127.0.0.1'],
+  // which hangs or refuses SRV lookups needed by mongodb+srv:// URIs.
+  if (shouldUseFallbackDns()) {
+    appliedDnsFallback = true;
+    dns.setServers(FALLBACK_DNS_SERVERS);
+    console.warn(
+      `Default DNS resolver is loopback-only. Using ${FALLBACK_DNS_SERVERS.join(', ')} for MongoDB SRV lookup.`
+    );
+  }
 
   // If a connection attempt is already in progress, wait for it.
   if (!cached.promise) {
@@ -39,6 +60,22 @@ async function connectDB() {
   } catch (err) {
     // Clear the promise so the next call retries the connection.
     cached.promise = null;
+
+    const isSrvFailure =
+      !appliedDnsFallback &&
+      err &&
+      (err.code === 'ECONNREFUSED' || err.code === 'ETIMEOUT' || err.code === 'ESERVFAIL') &&
+      (err.syscall === 'querySrv' || /querySrv/i.test(err.message));
+
+    if (isSrvFailure) {
+      appliedDnsFallback = true;
+      dns.setServers(FALLBACK_DNS_SERVERS);
+      console.warn(
+        `DNS SRV lookup failed (${err.message}). Retrying with ${FALLBACK_DNS_SERVERS.join(', ')}...`
+      );
+      return connectDB();
+    }
+
     throw err;
   }
 }
